@@ -1,200 +1,140 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { CANVAS_SIZE, INK_COLORS, paintInk, paintPaper, toolSize } from "@/lib/paint";
-import type { Stroke, Tool } from "@/lib/types";
+import { PALETTE, PIXEL } from "@/lib/palette.mjs";
 
 export type DrawingBoardHandle = {
-  exportPng: () => string;
-  exportStrokes: () => Stroke[];
+  exportCells: () => number[];
 };
 
-const TOOLS: { id: Tool; label: string; hint: string }[] = [
-  { id: "pencil", label: "Pencil", hint: "Scratchy" },
-  { id: "pen", label: "Pen", hint: "Clean" },
-  { id: "brush", label: "Brush", hint: "Soft" },
-  { id: "eraser", label: "Eraser", hint: "Lift ink" },
-];
+const SIZE = ["pencil", "pen", "brush", "eraser"] as const;
+type Tool = (typeof SIZE)[number];
+
+function stamp(cells: Uint8Array, x: number, y: number, tool: Tool, color: number) {
+  const radius = tool === "brush" ? 1 : tool === "pen" ? 0 : 0;
+  const ink = tool === "eraser" ? 0 : color;
+  const span = tool === "brush" ? 1 : 0;
+  for (let dy = -span; dy <= span; dy += 1) {
+    for (let dx = -span; dx <= span; dx += 1) {
+      if (radius === 1 && dx * dx + dy * dy > 2) continue;
+      const cx = x + dx;
+      const cy = y + dy;
+      if (cx < 0 || cy < 0 || cx >= PIXEL || cy >= PIXEL) continue;
+      cells[cy * PIXEL + cx] = ink;
+    }
+  }
+}
 
 export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard(_props, ref) {
-  const gridRef = useRef<HTMLCanvasElement>(null);
-  const inkRef = useRef<HTMLCanvasElement>(null);
-  const strokes = useRef<Stroke[]>([]);
-  const current = useRef<Stroke | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cells = useRef(new Uint8Array(PIXEL * PIXEL));
   const toolRef = useRef<Tool>("pen");
-  const colorRef = useRef<string>(INK_COLORS[0].value);
+  const colorRef = useRef(1);
+  const painting = useRef(false);
   const [tool, setTool] = useState<Tool>("pen");
-  const [color, setColor] = useState<string>(INK_COLORS[0].value);
-  const [inked, setInked] = useState(false);
+  const [color, setColor] = useState(1);
 
   function redraw() {
-    const canvas = inkRef.current;
+    const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const all = current.current ? [...strokes.current, current.current] : strokes.current;
-    paintInk(ctx, all);
+    const scale = canvas.width / PIXEL;
+    ctx.imageSmoothingEnabled = false;
+    for (let y = 0; y < PIXEL; y += 1) {
+      for (let x = 0; x < PIXEL; x += 1) {
+        ctx.fillStyle = PALETTE[cells.current[y * PIXEL + x]] ?? PALETTE[0];
+        ctx.fillRect(x * scale, y * scale, scale, scale);
+      }
+    }
   }
 
   useEffect(() => {
-    const grid = gridRef.current;
-    const ctx = grid?.getContext("2d");
-    if (ctx) paintPaper(ctx);
     redraw();
-  }, []);
-
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-      const key = event.key.toLowerCase();
-      if ((event.metaKey || event.ctrlKey) && key === "z") {
-        event.preventDefault();
-        undo();
-        return;
-      }
-      const next = { p: "pencil", n: "pen", b: "brush", e: "eraser" }[key] as Tool | undefined;
-      if (next) {
-        toolRef.current = next;
-        setTool(next);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useImperativeHandle(ref, () => ({
-    exportPng: () => {
-      const out = document.createElement("canvas");
-      out.width = CANVAS_SIZE;
-      out.height = CANVAS_SIZE;
-      const ctx = out.getContext("2d");
-      if (!ctx || !gridRef.current || !inkRef.current) return "";
-      ctx.drawImage(gridRef.current, 0, 0);
-      ctx.drawImage(inkRef.current, 0, 0);
-      return out.toDataURL("image/png");
-    },
-    exportStrokes: () =>
-      strokes.current.map((stroke) => ({
-        ...stroke,
-        points: stroke.points.map((point) => ({ ...point })),
-      })),
+    exportCells: () => Array.from(cells.current),
   }));
 
-  function undo() {
-    strokes.current.pop();
-    current.current = null;
-    setInked(strokes.current.length > 0);
-    redraw();
-  }
-
-  function clear() {
-    strokes.current = [];
-    current.current = null;
-    setInked(false);
-    redraw();
-  }
-
-  function point(event: React.PointerEvent<HTMLCanvasElement>) {
-    const canvas = inkRef.current!;
+  function cellAt(event: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((event.clientX - rect.left) / rect.width) * CANVAS_SIZE,
-      y: ((event.clientY - rect.top) / rect.height) * CANVAS_SIZE,
-    };
+    const x = Math.floor(((event.clientX - rect.left) / rect.width) * PIXEL);
+    const y = Math.floor(((event.clientY - rect.top) / rect.height) * PIXEL);
+    return { x: Math.max(0, Math.min(PIXEL - 1, x)), y: Math.max(0, Math.min(PIXEL - 1, y)) };
   }
 
-  function onDown(event: React.PointerEvent<HTMLCanvasElement>) {
-    event.preventDefault();
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      /* A synthetic pointer, or one the browser already released. */
-    }
-    current.current = {
-      tool: toolRef.current,
-      color: colorRef.current,
-      size: toolSize(toolRef.current),
-      points: [point(event)],
-    };
-    redraw();
-  }
-
-  function onMove(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (!current.current) return;
-    const next = point(event);
-    const last = current.current.points[current.current.points.length - 1];
-    const min = current.current.tool === "brush" ? 3 : 1.4;
-    if (Math.hypot(next.x - last.x, next.y - last.y) < min) return;
-    current.current.points.push(next);
-    redraw();
-  }
-
-  function onUp() {
-    if (!current.current) return;
-    strokes.current.push(current.current);
-    current.current = null;
-    setInked(true);
+  function paint(event: React.PointerEvent<HTMLCanvasElement>) {
+    const { x, y } = cellAt(event);
+    stamp(cells.current, x, y, toolRef.current, colorRef.current);
     redraw();
   }
 
   return (
     <div className="studio">
-      <div className="board" data-tool={tool}>
-        <canvas ref={gridRef} width={CANVAS_SIZE} height={CANVAS_SIZE} className="grid-layer" aria-hidden />
-        <canvas
-          ref={inkRef}
-          width={CANVAS_SIZE}
-          height={CANVAS_SIZE}
-          className="ink-layer"
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={onUp}
-          onContextMenu={(event) => event.preventDefault()}
-          role="img"
-          aria-label="Drawing canvas"
-        />
-      </div>
+      <canvas
+        ref={canvasRef}
+        width={512}
+        height={512}
+        className="pixel-board"
+        onPointerDown={(event) => {
+          painting.current = true;
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            /* injected events have no capture */
+          }
+          paint(event);
+        }}
+        onPointerMove={(event) => {
+          if (!painting.current) return;
+          paint(event);
+        }}
+        onPointerUp={() => {
+          painting.current = false;
+        }}
+        onPointerCancel={() => {
+          painting.current = false;
+        }}
+      />
       <div className="tools">
-        <div className="tool-row" role="toolbar" aria-label="Drawing tools">
-          {TOOLS.map((item) => (
+        <div className="tool-row">
+          {SIZE.map((item) => (
             <button
-              key={item.id}
+              key={item}
               type="button"
-              className={tool === item.id ? "tool on" : "tool"}
-              aria-pressed={tool === item.id}
+              className={tool === item ? "tool on" : "tool"}
               onClick={() => {
-                toolRef.current = item.id;
-                setTool(item.id);
+                toolRef.current = item;
+                setTool(item);
               }}
             >
-              <strong>{item.label}</strong>
-              <span>{item.hint}</span>
+              {item}
             </button>
           ))}
-          <button type="button" className="tool" onClick={undo} disabled={!inked}>
-            <strong>Undo</strong>
-            <span>Ctrl Z</span>
-          </button>
-          <button type="button" className="tool" onClick={clear} disabled={!inked}>
-            <strong>Clear</strong>
-            <span>Start over</span>
+          <button
+            type="button"
+            className="tool"
+            onClick={() => {
+              cells.current.fill(0);
+              redraw();
+            }}
+          >
+            clear
           </button>
         </div>
-        <div className="swatches" role="radiogroup" aria-label="Ink color">
-          {INK_COLORS.map((swatch) => (
+        <div className="swatches">
+          {PALETTE.slice(1).map((hex, index) => (
             <button
-              key={swatch.id}
+              key={hex}
               type="button"
-              className={color === swatch.value ? "swatch on" : "swatch"}
-              style={{ background: swatch.value }}
-              aria-label={swatch.label}
-              aria-checked={color === swatch.value}
-              role="radio"
+              className={color === index + 1 ? "swatch on" : "swatch"}
+              style={{ background: hex }}
+              aria-label={hex}
               onClick={() => {
-                colorRef.current = swatch.value;
-                setColor(swatch.value);
+                colorRef.current = index + 1;
+                setColor(index + 1);
               }}
             />
           ))}

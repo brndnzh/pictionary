@@ -1,6 +1,9 @@
-import { gradeGuess, qualityScore, selectionWeights, weightedIndex } from "./fairplay.mjs";
+import fs from "fs";
+import { gradeGuess, lcbScore, pickIndex, qualityScore, winnerIndex } from "./fairplay.mjs";
 import { containsProfanity } from "./fairplay.mjs";
 import { wordForNumber } from "./words.mjs";
+import { inkCount, PIXEL_COUNT, sanitizeCells } from "./palette.mjs";
+import { renderGridPng } from "./grid.mjs";
 import { GameError } from "./auth";
 import { reviewDrawing } from "./review-client";
 import {
@@ -32,19 +35,20 @@ function poolDrawings(db: Database, dayId: string) {
   return db.drawings.filter((drawing) => drawing.dayId === dayId && drawing.status === "pool");
 }
 
+function evidenceOf(drawing: Drawing) {
+  return {
+    k: drawing.correctCount + drawing.ratingGood,
+    n: drawing.shownCount + drawing.ratingGood + drawing.ratingBad,
+  };
+}
+
 function bestDrawing(drawings: Drawing[]) {
   if (drawings.length === 0) return null;
-  return [...drawings].sort((a, b) => {
-    const score = qualityScore(b.correctCount, b.shownCount) - qualityScore(a.correctCount, a.shownCount);
-    if (Math.abs(score) > 1e-9) return score;
-    if (b.shownCount !== a.shownCount) return b.shownCount - a.shownCount;
-    return a.createdAt.localeCompare(b.createdAt);
-  })[0];
+  return drawings[winnerIndex(drawings.map(evidenceOf))];
 }
 
 function pickDrawing(drawings: Drawing[]) {
-  const weights = selectionWeights(drawings.map((drawing) => qualityScore(drawing.correctCount, drawing.shownCount)));
-  return drawings[weightedIndex(weights, Math.random())];
+  return drawings[pickIndex(drawings.map(evidenceOf), Math.random())];
 }
 
 function playFor(db: Database, userId: string, dayId: string) {
@@ -100,6 +104,10 @@ function resultFor(db: Database, play: Play, userId: string): ResultView {
         }
       : null,
     poolCount: pool.length,
+    rate: pool
+      .filter((drawing) => drawing.userId !== play.userId && drawing.id !== play.drawingId)
+      .slice(0, 3)
+      .map((drawing) => ({ id: drawing.id, username: drawing.username })),
   };
   void userId;
 }
@@ -107,6 +115,7 @@ function resultFor(db: Database, play: Play, userId: string): ResultView {
 function viewPlay(db: Database, play: Play): ClientPlay {
   const day = db.days.find((item) => item.id === play.dayId)!;
   const reveal = play.phase === "draw" || play.phase === "review" || play.phase === "done";
+  const shown = play.shownDrawingId ? db.drawings.find((drawing) => drawing.id === play.shownDrawingId) : null;
   const deadline =
     play.phase === "guess" ? play.guessDeadline : play.phase === "draw" ? play.drawDeadline : null;
   return {
@@ -116,6 +125,7 @@ function viewPlay(db: Database, play: Play): ClientPlay {
     deadline,
     word: reveal ? day.word : null,
     shownDrawingId: play.phase === "done" ? null : play.shownDrawingId,
+    shownBy: play.phase === "guess" ? shown?.username ?? null : null,
     serverNow: new Date().toISOString(),
     result: play.phase === "done" ? resultFor(db, play, play.userId) : null,
   };
@@ -249,6 +259,7 @@ export function startOrResume(userId: string): ClientPlay {
   return mutate((db) => {
     const user = db.users.find((item) => item.id === userId);
     if (!user) throw new GameError("Sign in again.", 401);
+    if (user.banned) throw new GameError("This account is banned.", 403);
     const day = currentDay(db);
     let play = playFor(db, userId, day.id);
     if (!play) {
@@ -358,9 +369,11 @@ export function sanitizeStrokes(input: unknown): Stroke[] {
   return strokes;
 }
 
-export async function submitDrawing(userId: string, dataUrl: string, rawStrokes: unknown): Promise<ClientPlay> {
-  const png = decodePng(dataUrl);
-  const strokes = sanitizeStrokes(rawStrokes);
+export async function submitDrawing(userId: string, rawCells: unknown): Promise<ClientPlay> {
+  const cells = sanitizeCells(rawCells);
+  if (!cells) throw new GameError("That grid is the wrong size.");
+  const png = Buffer.from(renderGridPng(cells));
+  const blank = inkCount(cells) < 8;
   const gate = mutate((db) => {
     const day = currentDay(db);
     const play = playFor(db, userId, day.id);
@@ -394,7 +407,6 @@ export async function submitDrawing(userId: string, dataUrl: string, rawStrokes:
   }
 
   writeDrawingFile(gate.drawingId, png);
-  if (strokes.length) writeStrokesFile(gate.drawingId, strokes);
 
   let status: "pool" | "quarantined" = "pool";
   let reason: string | null = null;
@@ -403,7 +415,10 @@ export async function submitDrawing(userId: string, dataUrl: string, rawStrokes:
   try {
     if (gate.late) {
       status = "quarantined";
-      reason = "It came in after the timer.";
+      reason = "Late.";
+    } else if (blank) {
+      status = "quarantined";
+      reason = "Blank.";
     } else if (!gate.bypass) {
       const judged = await reviewDrawing(drawingFile(gate.drawingId), gate.word);
       review = {
@@ -423,7 +438,7 @@ export async function submitDrawing(userId: string, dataUrl: string, rawStrokes:
     }
   } catch (error) {
     status = "quarantined";
-    reason = "The automatic review couldn't run, so this drawing stayed out of the pool.";
+    reason = "Review didn't run.";
     review = { error: error instanceof Error ? error.message : "review failed" };
   }
 
@@ -440,6 +455,9 @@ export async function submitDrawing(userId: string, dataUrl: string, rawStrokes:
       reason,
       correctCount: 0,
       shownCount: 0,
+      ratingGood: 0,
+      ratingBad: 0,
+      cells,
       review,
     });
     play.phase = "done";
@@ -479,6 +497,7 @@ export function registerOrClaim(
       usernameKey: key,
       passwordHash,
       isGuest: false,
+      banned: false,
       createdAt: new Date().toISOString(),
     };
     db.users.push(user);
@@ -504,21 +523,25 @@ export function devSnapshot(userId: string | null) {
   const day = currentDay(db);
   const you = userId ? db.users.find((user) => user.id === userId) ?? null : null;
   const pool = poolDrawings(db, day.id);
-  const weights = selectionWeights(pool.map((drawing) => qualityScore(drawing.correctCount, drawing.shownCount)));
-  const weightById = new Map(pool.map((drawing, index) => [drawing.id, weights[index] ?? 0]));
   const drawings = db.drawings
     .filter((drawing) => drawing.dayId === day.id)
-    .map((drawing) => ({
-      id: drawing.id,
-      username: drawing.username,
-      status: drawing.status,
-      reason: drawing.reason,
-      correctCount: drawing.correctCount,
-      shownCount: drawing.shownCount,
-      score: qualityScore(drawing.correctCount, drawing.shownCount),
-      weight: drawing.status === "pool" ? weightById.get(drawing.id) ?? 0 : null,
-      review: drawing.review,
-    }));
+    .map((drawing) => {
+      const stats = evidenceOf(drawing);
+      return {
+        id: drawing.id,
+        username: drawing.username,
+        status: drawing.status,
+        reason: drawing.reason,
+        correctCount: drawing.correctCount,
+        shownCount: drawing.shownCount,
+        ratingGood: drawing.ratingGood,
+        ratingBad: drawing.ratingBad,
+        score: lcbScore(stats.k, stats.n),
+        weight: null,
+        review: drawing.review,
+        reports: db.reports.filter((report) => report.drawingId === drawing.id).length,
+      };
+    });
   const players = [...db.users]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 12)
@@ -595,6 +618,90 @@ export function devRelease(id: string) {
 export function verifyLogin(usernameKey: string, password: string, verify: (password: string, hash: string) => boolean) {
   const db = readDb();
   const user = db.users.find((item) => item.usernameKey === usernameKey && item.passwordHash);
-  if (!user?.passwordHash || !verify(password, user.passwordHash)) return null;
+  if (!user?.passwordHash || !verify(password, user.passwordHash) || user.banned) return null;
   return user;
+}
+
+export function drawingPng(id: string): Buffer | null {
+  const db = readDb();
+  const drawing = db.drawings.find((item) => item.id === id);
+  if (!drawing) return null;
+  if (drawing.cells && drawing.cells.length === PIXEL_COUNT) return Buffer.from(renderGridPng(drawing.cells));
+  const file = drawingFile(id);
+  if (!fs.existsSync(file)) return null;
+  return fs.readFileSync(file);
+}
+
+export function rateDrawing(userId: string, drawingId: string, good: boolean) {
+  return mutate((db) => {
+    const day = currentDay(db);
+    const play = playFor(db, userId, day.id);
+    if (play?.phase !== "done") throw new GameError("Finish the round first.", 409);
+    const drawing = db.drawings.find((item) => item.id === drawingId && item.dayId === day.id && item.status === "pool");
+    if (!drawing) throw new GameError("No such drawing.", 404);
+    if (drawing.userId === userId) throw new GameError("Not your own.", 400);
+    if (db.ratings.some((rating) => rating.userId === userId && rating.drawingId === drawingId)) {
+      throw new GameError("Already rated.", 409);
+    }
+    const mine = db.ratings.filter((rating) => rating.userId === userId && rating.dayId === day.id);
+    if (mine.length >= 12) throw new GameError("That's enough for today.", 429);
+    const last = mine[mine.length - 1];
+    if (last && Date.now() - new Date(last.createdAt).getTime() < 450) throw new GameError("Slow down.", 429);
+    const bad = mine.filter((rating) => !rating.good).length;
+    const counted = !(mine.length >= 8 && bad / mine.length >= 0.85);
+    db.ratings.push({
+      id: crypto.randomUUID(),
+      dayId: day.id,
+      drawingId,
+      userId,
+      good,
+      counted,
+      createdAt: new Date().toISOString(),
+    });
+    if (counted) {
+      if (good) drawing.ratingGood += 1;
+      else drawing.ratingBad += 1;
+    }
+    return { counted };
+  });
+}
+
+export function reportDrawing(userId: string, drawingId: string) {
+  mutate((db) => {
+    if (db.reports.some((report) => report.userId === userId && report.drawingId === drawingId)) return;
+    if (!db.drawings.some((drawing) => drawing.id === drawingId)) throw new GameError("No such drawing.", 404);
+    db.reports.push({
+      id: crypto.randomUUID(),
+      drawingId,
+      userId,
+      createdAt: new Date().toISOString(),
+    });
+  });
+}
+
+export function devBan(userId: string) {
+  mutate((db) => {
+    const user = db.users.find((item) => item.id === userId);
+    if (!user) throw new GameError("No such player.", 404);
+    user.banned = true;
+    for (const drawing of db.drawings) {
+      if (drawing.userId === userId && drawing.status === "pool") {
+        drawing.status = "quarantined";
+        drawing.reason = "Banned.";
+      }
+    }
+  });
+}
+
+export function getMuseum() {
+  const db = readDb();
+  const current = currentDay(db);
+  return db.days
+    .filter((day) => day.number < current.number)
+    .sort((a, b) => b.number - a.number)
+    .flatMap((day) => {
+      const best = bestDrawing(poolDrawings(db, day.id));
+      if (!best) return [];
+      return [{ dayNumber: day.number, word: day.word, drawingId: best.id, username: best.username }];
+    });
 }

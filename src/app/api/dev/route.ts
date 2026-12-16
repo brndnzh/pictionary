@@ -6,6 +6,7 @@ import {
   devSetBypass,
   devSetWord,
   devSnapshot,
+  devBan,
 } from "@/lib/game";
 import { assertSameOrigin, devToolsAllowed, getCurrentUser, jsonError, readJson, setSession } from "@/lib/session";
 
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
     else if (action === "set-word") devSetWord(String(body.word ?? ""));
     else if (action === "bypass") devSetBypass(Boolean(body.on));
     else if (action === "release") devRelease(String(body.drawingId ?? ""));
+    else if (action === "ban") devBan(String(body.userId ?? ""));
     else throw new GameError("Unknown dev action.");
     return Response.json({ ok: true });
   } catch (error) {

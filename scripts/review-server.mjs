@@ -11,7 +11,7 @@ import { containsProfanity, mentionsTarget } from "../src/lib/fairplay.mjs";
 
 const PORT = 39221;
 const HOST = "127.0.0.1";
-const PAPER = [244, 239, 228];
+const PAPER = [243, 234, 215];
 
 let workerPromise = null;
 let modelPromise = null;
@@ -23,7 +23,7 @@ function decode(pngPath) {
 
 function analyzePixels(png) {
   const { width, height, data } = png;
-  if (width < 300 || height < 300 || width > 1600 || height > 1600) {
+  if (width < 64 || height < 64 || width > 1600 || height > 1600) {
     return { ok: false, reasons: ["That drawing is the wrong size."], debug: { width, height } };
   }
   let ink = 0;

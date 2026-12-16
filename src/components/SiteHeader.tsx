@@ -6,10 +6,10 @@ export async function SiteHeader() {
   return (
     <header className="site-header">
       <Link href="/" className="wordmark">
-        Inkday
+        pictionary.io
       </Link>
       <nav>
-        <Link href="/how">How to play</Link>
+        <Link href="/museum">Hall</Link>
         <Link href="/board">Board</Link>
         {user ? <Link href="/account">{user.username}</Link> : <Link href="/login">Log in</Link>}
       </nav>

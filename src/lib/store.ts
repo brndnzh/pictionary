@@ -9,6 +9,7 @@ export type User = {
   usernameKey: string;
   passwordHash: string | null;
   isGuest: boolean;
+  banned: boolean;
   createdAt: string;
 };
 
@@ -36,7 +37,27 @@ export type Drawing = {
   reason: string | null;
   correctCount: number;
   shownCount: number;
+  ratingGood: number;
+  ratingBad: number;
+  cells: number[] | null;
   review: ReviewDebug | null;
+};
+
+export type Rating = {
+  id: string;
+  dayId: string;
+  drawingId: string;
+  userId: string;
+  good: boolean;
+  counted: boolean;
+  createdAt: string;
+};
+
+export type Report = {
+  id: string;
+  drawingId: string;
+  userId: string;
+  createdAt: string;
 };
 
 export type Play = {
@@ -69,6 +90,8 @@ export type Database = {
   days: Day[];
   drawings: Drawing[];
   plays: Play[];
+  ratings: Rating[];
+  reports: Report[];
   settings: Settings;
 };
 
@@ -92,6 +115,8 @@ function emptyDatabase(): Database {
     days: [day],
     drawings: [],
     plays: [],
+    ratings: [],
+    reports: [],
     settings: { currentDayId: day.id, bypassReview: false },
   };
 }
@@ -165,6 +190,14 @@ function readUnlocked(): Database {
   }
   const parsed = JSON.parse(fs.readFileSync(DB_PATH, "utf8")) as Database;
   if (!parsed.settings) parsed.settings = { currentDayId: parsed.days[0]?.id ?? "", bypassReview: false };
+  parsed.ratings ??= [];
+  parsed.reports ??= [];
+  for (const user of parsed.users) user.banned ??= false;
+  for (const drawing of parsed.drawings) {
+    drawing.ratingGood ??= 0;
+    drawing.ratingBad ??= 0;
+    drawing.cells ??= null;
+  }
   return parsed;
 }
 

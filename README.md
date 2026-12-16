@@ -1,10 +1,8 @@
-# Inkday
+# pictionary.io
 
-A local daily drawing game. The site calls it **Inkday**. The folder is `pictionary` because that’s the repo name. Pictionary is someone else’s trademark, so the public name should stay original if this ever ships.
+Guess a drawing. Draw the word. Your grid joins the pile.
 
-Everyone on a day draws the same word. You guess someone else’s picture, then draw the word yourself. Your drawing becomes one of the pictures later players have to name. If you’re first, you only draw.
-
-## Run it
+The folder is `pictionary`. Run it locally:
 
 ```bash
 cd Projects/pictionary
@@ -13,19 +11,13 @@ npm test
 npm run dev
 ```
 
-Open http://localhost:3000.
+http://localhost:3000
 
-Drawings, accounts, and the current day live in `data/` on this computer. That folder is not committed.
+Dev, bottom right on localhost: new player, new day, reset, ban. Accounts and grids stay in `data/`, not in git.
 
-## Play a day
+Grids are 32×32 palette indexes. A 3×32×32 RGB tensor is the same picture with the colors looked up. See `toRgbTensor` in `src/lib/palette.mjs`. We store the indexes.
 
-1. **Play today.** If the pool is empty, you see the word and draw. No guess.
-2. **Dev → New player.** That starts a fresh person on the same day.
-3. They get 30 seconds to guess a drawing, then 30 seconds to draw the word.
-4. **Dev → New player** again. Better drawings are more likely to come up, and a weaker one still can.
-5. **Dev → New day.** Today becomes yesterday. Home shows yesterday’s best drawing and the word.
-
-Dev only answers on localhost (or if `DEV_TOOLS=1`). It can also reset the day, set the word before anyone plays, show the word, release a quarantined drawing, and skip the image checks.
+Who gets shown, and why the old average doesn't settle, is in `MATH.md`. How login works here and on a bigger site is in `LOGINS.md`. Later ideas are in `IDEAS.md`.
 
 ## What a guess counts as
 
@@ -35,7 +27,7 @@ The server keeps the clock. A late guess or drawing does not get extra time.
 
 ## What stays out of the pool
 
-On submit, a separate local process checks the PNG:
+On submit, a local process checks the grid (rendered just for that check):
 
 - blank, filled-in, or photo-like
 - the answer written out, using Tesseract on this machine

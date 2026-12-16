@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
-import { Fraunces, Outfit } from "next/font/google";
+import { Pixelify_Sans, Press_Start_2P } from "next/font/google";
 import { DevDock } from "@/components/DevDock";
 import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
 
-const display = Fraunces({ subsets: ["latin"], variable: "--font-display" });
-const sans = Outfit({ subsets: ["latin"], variable: "--font-sans" });
+const display = Press_Start_2P({ subsets: ["latin"], weight: "400", variable: "--font-display" });
+const sans = Pixelify_Sans({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
-  title: "Inkday",
-  description: "Guess today's drawing, then draw the word for the next person.",
+  title: "pictionary.io",
+  description: "Guess the drawing. Draw the word.",
 };
 
 export const dynamic = "force-dynamic";

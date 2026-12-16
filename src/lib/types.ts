@@ -48,6 +48,7 @@ export type ResultView = {
     shownCount: number;
   } | null;
   poolCount: number;
+  rate: { id: string; username: string }[];
 };
 
 export type ClientPlay = {
@@ -57,6 +58,7 @@ export type ClientPlay = {
   deadline: string | null;
   word: string | null;
   shownDrawingId: string | null;
+  shownBy: string | null;
   serverNow: string;
   result: ResultView | null;
 };

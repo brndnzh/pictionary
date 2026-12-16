@@ -5,7 +5,7 @@ export default function NotFound() {
     <main className="sheet">
       <h1>That page isn’t here.</h1>
       <Link className="button" href="/">
-        Back to Inkday
+        Back
       </Link>
     </main>
   );

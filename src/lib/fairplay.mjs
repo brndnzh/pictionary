@@ -216,6 +216,104 @@ export function weightedIndex(weights, rand) {
   return weights.length - 1;
 }
 
+/** One-sided 80% Wilson bound. Used on (prior + counts), not the raw rate. */
+function wilsonBound(k, n, upper) {
+  if (n <= 0) return upper ? 1 : 0;
+  const z = 1.28155;
+  const p = k / n;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const centre = p + z2 / (2 * n);
+  const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n);
+  return (centre + (upper ? margin : -margin)) / denom;
+}
+
+export function lcbScore(correct, shown) {
+  return wilsonBound(PRIOR_CORRECT + correct, PRIOR_TOTAL + shown, false);
+}
+
+export function ucbScore(correct, shown) {
+  return wilsonBound(PRIOR_CORRECT + correct, PRIOR_TOTAL + shown, true);
+}
+
+function gammaSample(rand, shape) {
+  if (shape < 1) return gammaSample(rand, shape + 1) * rand() ** (1 / shape);
+  const d = shape - 1 / 3;
+  const c = 1 / Math.sqrt(9 * d);
+  for (;;) {
+    let x;
+    let v;
+    do {
+      const u = rand() || 1e-12;
+      const w = rand();
+      x = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w);
+      v = 1 + c * x;
+    } while (v <= 0);
+    v = v * v * v;
+    const u = rand();
+    if (u < 1 - 0.0331 * x * x * x * x) return d * v;
+    if (Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+  }
+}
+
+function thompson(rand, correct, shown) {
+  const a = gammaSample(rand, PRIOR_CORRECT + correct);
+  const b = gammaSample(rand, PRIOR_TOTAL - PRIOR_CORRECT + (shown - correct));
+  return a / (a + b);
+}
+
+export const LADDER_SIZE = 8;
+
+/**
+ * Most guesses stay on a ladder of 8.
+ * 22% go to a drawing nobody has judged yet, so a new one can break in.
+ * 12% of ladder picks are uniform, so the leader is not a lock.
+ */
+export function pickIndex(drawings, rand) {
+  if (drawings.length === 0) return 0;
+  const seen = [];
+  const unseen = [];
+  drawings.forEach((drawing, index) => {
+    if (drawing.n > 0) seen.push(index);
+    else unseen.push(index);
+  });
+  if (seen.length < LADDER_SIZE && unseen.length) return unseen[0];
+  if (seen.length >= LADDER_SIZE && unseen.length && rand() < 0.22) {
+    return unseen[Math.floor(rand() * unseen.length)];
+  }
+  const ladder = [...seen]
+    .sort((a, b) => ucbScore(drawings[b].k, drawings[b].n) - ucbScore(drawings[a].k, drawings[a].n))
+    .slice(0, LADDER_SIZE);
+  if (ladder.length === 0) return unseen[0] ?? 0;
+  if (rand() < 0.12) return ladder[Math.floor(rand() * ladder.length)];
+  let best = -1;
+  let pick = ladder[0];
+  for (const index of ladder) {
+    const sample = thompson(rand, drawings[index].k, drawings[index].n);
+    if (sample > best) {
+      best = sample;
+      pick = index;
+    }
+  }
+  return pick;
+}
+
+/** Crown the drawing whose worst plausible score is highest, once it has been seen. */
+export function winnerIndex(drawings) {
+  if (drawings.length === 0) return 0;
+  const proven = drawings
+    .map((drawing, index) => ({ drawing, index }))
+    .filter((item) => item.drawing.n >= 3);
+  const pool = proven.length ? proven : drawings.map((drawing, index) => ({ drawing, index })).filter((item) => item.drawing.n >= 1);
+  const ranked = pool.length ? pool : drawings.map((drawing, index) => ({ drawing, index }));
+  ranked.sort((a, b) => {
+    const gap = lcbScore(b.drawing.k, b.drawing.n) - lcbScore(a.drawing.k, a.drawing.n);
+    if (Math.abs(gap) > 1e-9) return gap;
+    return a.index - b.index;
+  });
+  return ranked[0].index;
+}
+
 export function assertWordList() {
   return WORDS;
 }

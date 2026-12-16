@@ -11,8 +11,7 @@ export default async function BoardPage() {
     return (
       <main className="sheet">
         <p className="kicker">Today’s board</p>
-        <h1>Finish the round first.</h1>
-        <p>The board is the answer key. It opens after you’ve played.</p>
+        <h1>Play first.</h1>
         <Link className="button" href="/play">
           Play today
         </Link>

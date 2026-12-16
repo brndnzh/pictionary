@@ -12,8 +12,7 @@ export async function POST(request: Request) {
     const user = await getCurrentUser();
     if (!user) throw new GameError("Start the game first.", 401);
     const body = await readJson(request);
-    const png = typeof body.png === "string" ? body.png : "";
-    const play = await submitDrawing(user.id, png, body.strokes);
+    const play = await submitDrawing(user.id, body.cells);
     return Response.json({ play });
   } catch (error) {
     return jsonError(error);

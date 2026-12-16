@@ -67,8 +67,9 @@ export function createGuest(): User {
       username,
       usernameKey: username.toLowerCase(),
       passwordHash: null,
-      isGuest: true,
-      createdAt: new Date().toISOString(),
+    isGuest: true,
+    banned: false,
+    createdAt: new Date().toISOString(),
     };
     db.users.push(user);
     return user;

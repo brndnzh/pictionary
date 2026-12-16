@@ -1,6 +1,6 @@
 # Ideas
 
-Parked here so they don’t get lost. The local game already does the loop, the dev day/player switcher, weighted drawings, yesterday’s best on the home page, self-hosted accounts, fair-play grading, and on-machine moderation.
+The site name is pictionary.io. The ladder, lower-bound winner, extra Good/Bad ratings, pixel grids, and the hall of past winners are in. This file is what's still parked.
 
 ## Already in this version
 

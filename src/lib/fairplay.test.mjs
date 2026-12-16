@@ -3,11 +3,14 @@ import test from "node:test";
 import {
   containsProfanity,
   gradeGuess,
+  lcbScore,
   mentionsTarget,
+  pickIndex,
   qualityScore,
   selectionWeights,
   tokensOf,
   weightedIndex,
+  winnerIndex,
 } from "./fairplay.mjs";
 import { aliasesFor, WORDS } from "./words.mjs";
 
@@ -88,6 +91,24 @@ test("quality starts at one half and moves with evidence", () => {
   assert.ok(qualityScore(1, 1) > 0.5);
   assert.ok(qualityScore(0, 1) < 0.5);
   assert.ok(qualityScore(8, 10) > qualityScore(1, 1));
+});
+
+test("a proven drawing outranks one lucky hit", () => {
+  assert.ok(lcbScore(8, 10) > lcbScore(1, 1));
+  const drawings = [
+    { k: 1, n: 1 },
+    { k: 8, n: 10 },
+    { k: 0, n: 0 },
+  ];
+  assert.equal(winnerIndex(drawings), 1);
+});
+
+test("new drawings are shown until the ladder fills", () => {
+  const drawings = [
+    { k: 0, n: 0 },
+    { k: 0, n: 0 },
+  ];
+  assert.equal(pickIndex(drawings, () => 0.99), 0);
 });
 
 test("selection favors the better drawing without making it certain", () => {

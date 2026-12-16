@@ -132,6 +132,9 @@ export function DevDock() {
                 <button type="button" onClick={() => void act("switch-user", { userId: player.id }, true)}>
                   {player.username}
                 </button>
+                <button type="button" onClick={() => void act("ban", { userId: player.id }, true)}>
+                  Ban
+                </button>
                 <span>{player.played ? "played" : "waiting"}</span>
               </li>
             ))}

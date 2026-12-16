@@ -1,5 +1,4 @@
-import fs from "fs";
-import { absoluteDrawingPath, drawingAccess } from "@/lib/game";
+import { drawingAccess, drawingPng } from "@/lib/game";
 import { devToolsAllowed, getCurrentUser } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -13,10 +12,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const user = await getCurrentUser();
   const allowed = devToolsAllowed(request) || drawingAccess(user?.id ?? null, id) === "ok";
   if (!allowed) return new Response(null, { status: 404 });
-  const file = absoluteDrawingPath(id);
-  if (!fs.existsSync(file)) return new Response(null, { status: 404 });
-  const bytes = fs.readFileSync(file);
-  return new Response(bytes, {
+  const bytes = drawingPng(id);
+  if (!bytes) return new Response(null, { status: 404 });
+  return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": "image/png",
       "Cache-Control": "private, max-age=3600",

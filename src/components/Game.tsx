@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { DrawingBoard, type DrawingBoardHandle } from "@/components/DrawingBoard";
-import { StrokeReplay } from "@/components/StrokeReplay";
 import type { ClientPlay } from "@/lib/types";
 
 type Payload = {
@@ -108,8 +107,7 @@ export function Game() {
   }
 
   async function sendDrawing() {
-    const png = boardRef.current?.exportPng() ?? "";
-    const strokes = boardRef.current?.exportStrokes() ?? [];
+    const cells = boardRef.current?.exportCells() ?? [];
     setBusy(true);
     setError("");
     setPayload((current) =>
@@ -119,7 +117,7 @@ export function Game() {
       const response = await fetch("/api/play/drawing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ png, strokes }),
+        body: JSON.stringify({ cells }),
       });
       const data = (await response.json()) as Payload;
       if (!response.ok) throw new Error(data.error || "Could not save the drawing.");
@@ -156,8 +154,7 @@ export function Game() {
   if (!play) {
     return (
       <main className="sheet">
-        <p className="kicker">Inkday</p>
-        <h1>Sharpening the pencils…</h1>
+        <h1>Loading.</h1>
       </main>
     );
   }
@@ -174,7 +171,21 @@ export function Game() {
 
       {play.phase === "guess" && play.shownDrawingId ? (
         <section className="guess-layout">
-          <img src={`/api/drawings/${play.shownDrawingId}`} alt="Today's drawing" className="prompt-drawing" />
+          <img src={`/api/drawings/${play.shownDrawingId}`} alt="" className="prompt-drawing" />
+          {play.shownBy ? <p className="byline">{play.shownBy}</p> : null}
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              void fetch("/api/report", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ drawingId: play.shownDrawingId }),
+              });
+            }}
+          >
+            Report
+          </button>
           <form
             className="guess-form"
             onSubmit={(event) => {
@@ -212,7 +223,7 @@ export function Game() {
                 Pass
               </button>
             </div>
-            <p className="hint">A short name is enough. A pile of extra words does not count.</p>
+            <p className="hint">One name.</p>
           </form>
         </section>
       ) : null}
@@ -220,26 +231,22 @@ export function Game() {
       {play.phase === "draw" && play.word ? (
         <section className="draw-layout">
           <div className="prompt-copy">
-            {play.isFirst ? <p className="kicker">You’re first today</p> : <p className="kicker">Your turn to draw</p>}
+            {play.isFirst ? <p className="kicker">First</p> : <p className="kicker">Draw</p>}
             <h1>
-              Draw <em>{play.word}</em>
+              <em>{play.word}</em>
             </h1>
-            <p>{play.isFirst ? "Nothing is in the pool yet, so there’s no guess this round." : "No letters. People have to be able to tell what it is."}</p>
+            <p>{play.isFirst ? "Nothing to guess." : "No letters."}</p>
           </div>
           <DrawingBoard ref={boardRef} />
           <button className="button" type="button" onClick={submitDrawingNow} disabled={busy}>
-            Finish drawing
+            Finish
           </button>
         </section>
       ) : null}
 
       {play.phase === "review" ? (
         <section className="sheet narrow">
-          <h1>Checking the drawing…</h1>
-          <p>
-            Looking for a written answer, a photo, or anything that isn’t family-friendly. The first check downloads
-            its models onto this computer and can take a minute.
-          </p>
+          <h1>Checking.</h1>
         </section>
       ) : null}
 
@@ -254,80 +261,95 @@ export function Game() {
 
 function Result({ play, word, dev }: { play: ClientPlay; word: string; dev: boolean }) {
   const result = play.result!;
+  const [left, setLeft] = useState(result.rate);
   return (
     <section className="result">
-      <p className="kicker">{play.isFirst ? "You opened the day" : result.correct ? "You got it" : "That’s the round"}</p>
+      <p className="kicker">{play.isFirst ? "First" : result.correct ? "Yes" : "No"}</p>
       <h1>
-        The word was <em>{word}</em>
+        <em>{word}</em>
       </h1>
       {!play.isFirst ? <p className="verdict">{verdict(play)}</p> : null}
-      {!play.isFirst && result.guess && result.guessReason !== "profanity" ? (
-        <p className="hint">
-          You wrote “{result.guess}”.
-        </p>
-      ) : null}
 
       <div className="result-grid">
         <figure className="frame">
-          <figcaption>Best so far today</figcaption>
+          <figcaption>Best</figcaption>
           {result.best ? (
             <>
-              <img src={`/api/drawings/${result.best.id}`} alt={`Best drawing of ${word} by ${result.best.username}`} />
+              <img src={`/api/drawings/${result.best.id}`} alt="" />
               <p>
                 {result.best.username}
                 <span> · {recognition(result.best.correctCount, result.best.shownCount)}</span>
               </p>
             </>
           ) : (
-            <p className="empty-frame">No drawing is in the pool yet.</p>
+            <p className="empty-frame">None yet.</p>
           )}
         </figure>
         <figure className="frame">
-          <figcaption>Your drawing</figcaption>
+          <figcaption>Yours</figcaption>
           {result.yourDrawing ? (
             <>
-              <img src={`/api/drawings/${result.yourDrawing.id}`} alt="Your drawing" />
-              <p>
-                {result.yourDrawing.status === "pool"
-                  ? "It’s in today’s pool."
-                  : result.yourDrawing.reason || "It stayed out of the pool."}
-              </p>
-              <StrokeReplay id={result.yourDrawing.id} />
+              <img src={`/api/drawings/${result.yourDrawing.id}`} alt="" />
+              <p>{result.yourDrawing.status === "pool" ? "In." : result.yourDrawing.reason || "Out."}</p>
             </>
           ) : (
-            <p className="empty-frame">No drawing was saved for this round.</p>
+            <p className="empty-frame">None.</p>
           )}
         </figure>
       </div>
-      <p className="hint">
-        {`${result.poolCount} ${result.poolCount === 1 ? "drawing" : "drawings"} in the pool. Clearer ones get shown more often, and a shakier one still turns up.`}
-      </p>
+      {left.length > 0 ? (
+        <div className="rate-row">
+          <p className="kicker">More</p>
+          {left.map((item) => (
+            <figure key={item.id}>
+              <img src={`/api/drawings/${item.id}`} alt="" />
+              <figcaption>{item.username}</figcaption>
+              <div className="row-actions">
+                <button type="button" className="tool" onClick={() => void vote(item.id, true, setLeft)}>
+                  Good
+                </button>
+                <button type="button" className="tool" onClick={() => void vote(item.id, false, setLeft)}>
+                  Bad
+                </button>
+              </div>
+            </figure>
+          ))}
+        </div>
+      ) : null}
       <div className="row-actions">
         <a className="button" href="/board">
-          Today’s board
+          Board
         </a>
         <a className="button secondary" href="/">
           Home
         </a>
       </div>
-      {dev ? <p className="hint">Use Dev → New player to go again as someone else, or New day to post this round as yesterday.</p> : null}
+      {dev ? <p className="hint">Dev: new player, or new day.</p> : null}
     </section>
   );
 }
 
+function vote(id: string, good: boolean, setLeft: Dispatch<SetStateAction<{ id: string; username: string }[]>>) {
+  void fetch("/api/play/rate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ drawingId: id, good }),
+  });
+  setLeft((current) => current.filter((item) => item.id !== id));
+}
+
 function verdict(play: ClientPlay) {
   const reason = play.result?.guessReason;
-  if (reason === "profanity") return "That guess wasn’t counted.";
-  if (reason === "too_many_words") return "That’s too many words to count as one guess.";
-  if (reason === "multiple") return "One guess only — that looked like a list.";
-  if (reason === "too_long") return "That guess is too long.";
-  if (reason === "empty" || reason === "late") return "Time ran out.";
-  if (play.result?.correct) return "That counted.";
-  return "Not this time.";
+  if (reason === "profanity") return "Nope.";
+  if (reason === "too_many_words" || reason === "multiple") return "One name.";
+  if (reason === "too_long") return "Too long.";
+  if (reason === "empty" || reason === "late") return "Time.";
+  if (play.result?.correct) return "Counted.";
+  return "Nope.";
 }
 
 function recognition(correct: number, shown: number) {
-  if (shown === 0) return "no guesses yet";
+  if (shown === 0) return "no guesses";
   return `${correct} of ${shown} guessed it`;
 }
 
