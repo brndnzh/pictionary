@@ -1,0 +1,7 @@
+node_modules
+.next
+data
+*.log
+*.traineddata
+.DS_Store
+tsconfig.tsbuildinfo
