@@ -128,9 +128,10 @@ function isSimplePlural(token, target) {
   return token === `${target}s` || token === `${target}es` || target === `${token}s`;
 }
 
+/** Short words have too many real neighbors (lonely/lovely, pride/bride) to forgive a slip. */
 function typoAllowance(target) {
-  if (target.length <= 4) return 0;
-  if (target.length >= 8) return 2;
+  if (target.length <= 6) return 0;
+  if (target.length >= 10) return 2;
   return 1;
 }
 
@@ -139,6 +140,7 @@ function isTypo(token, target) {
   if (allowed === 0) return false;
   const base = token.endsWith("s") && token.length > target.length ? token.slice(0, -1) : token;
   if (base === target) return false;
+  if (base[0] !== target[0]) return false;
   return levenshtein(base, target) <= allowed;
 }
 
@@ -312,20 +314,34 @@ export function pickIndex(drawings, rand) {
   return pick;
 }
 
+function tierOf(drawing) {
+  if (drawing.n >= 3) return 2;
+  if (drawing.n >= 1) return 1;
+  return 0;
+}
+
+/**
+ * Indexes from best to worst. Drawings with 3+ looks rank above ones with 1–2,
+ * which rank above unseen ones, so an untested drawing never outranks a tested one.
+ */
+export function rankOrder(drawings) {
+  return drawings
+    .map((drawing, index) => ({ drawing, index }))
+    .sort((a, b) => {
+      const tier = tierOf(b.drawing) - tierOf(a.drawing);
+      if (tier !== 0) return tier;
+      const gap =
+        rankScore(b.drawing.k, b.drawing.n, b.drawing.speed) - rankScore(a.drawing.k, a.drawing.n, a.drawing.speed);
+      if (Math.abs(gap) > 1e-9) return gap;
+      return a.index - b.index;
+    })
+    .map((item) => item.index);
+}
+
 /** Crown the drawing whose worst plausible score is highest, once it has been seen. */
 export function winnerIndex(drawings) {
   if (drawings.length === 0) return 0;
-  const proven = drawings
-    .map((drawing, index) => ({ drawing, index }))
-    .filter((item) => item.drawing.n >= 3);
-  const pool = proven.length ? proven : drawings.map((drawing, index) => ({ drawing, index })).filter((item) => item.drawing.n >= 1);
-  const ranked = pool.length ? pool : drawings.map((drawing, index) => ({ drawing, index }));
-  ranked.sort((a, b) => {
-    const gap = rankScore(b.drawing.k, b.drawing.n, b.drawing.speed) - rankScore(a.drawing.k, a.drawing.n, a.drawing.speed);
-    if (Math.abs(gap) > 1e-9) return gap;
-    return a.index - b.index;
-  });
-  return ranked[0].index;
+  return rankOrder(drawings)[0];
 }
 
 export function assertWordList() {

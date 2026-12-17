@@ -246,7 +246,7 @@ export function Game() {
 
       {play.phase === "review" ? (
         <section className="sheet narrow">
-          <h1>Checking.</h1>
+          <h1>Saving.</h1>
         </section>
       ) : null}
 
@@ -352,7 +352,7 @@ function recognition(correct: number, shown: number) {
 }
 
 function labelFor(phase: ClientPlay["phase"]) {
-  if (phase === "review") return "Checking";
+  if (phase === "review") return "Saving";
   if (phase === "done") return "Done";
   return "";
 }

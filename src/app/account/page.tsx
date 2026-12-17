@@ -32,9 +32,11 @@ export default async function AccountPage() {
           <Link href="/register">Claim a username</Link>
         </p>
       ) : null}
-      <p>
-        <Link href="/admin">Queue</Link>
-      </p>
+      {account?.queueLink ? (
+        <p>
+          <Link href="/admin">Queue</Link>
+        </p>
+      ) : null}
       <AccountActions />
       <h2>Yours</h2>
       {account && account.drawings.length > 0 ? (
@@ -48,7 +50,9 @@ export default async function AccountPage() {
               </p>
               <p className="stat-row">
                 <span title="Guesses that named it">{drawing.percent == null ? "—" : `${drawing.percent}%`}</span>
-                <span title="Place among that day's drawings">{drawing.rank == null ? "—" : `#${drawing.rank}`}</span>
+                <span title="Place among that day's drawings">
+                  {drawing.rank == null ? "—" : `#${drawing.rank} of ${drawing.of}`}
+                </span>
                 <span title="Average time when right">{drawing.seconds == null ? "—" : `${drawing.seconds}s`}</span>
               </p>
             </article>

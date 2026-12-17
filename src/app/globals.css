@@ -181,7 +181,7 @@ h1 em { font-style: normal; color: var(--gold); }
 }
 .byline { margin: 0.25rem 0 0; }
 .guess-form, .prompt-copy, .result { width: min(100%, 680px); }
-.guess-form input, .auth-card input, .dev-word input {
+.guess-form input, .auth-card input, .dev-word input, .admin input {
   width: 100%;
   border: none;
   border-bottom: 3px solid var(--gold);
@@ -211,6 +211,12 @@ h1 em { font-style: normal; color: var(--gold); }
 .nib-pen { width: 5px; height: 12px; }
 .nib-brush { width: 14px; height: 14px; border-radius: 50%; vertical-align: -3px; }
 .nib-eraser { width: 12px; height: 8px; background: #f3ead7; box-shadow: inset 0 0 0 2px currentColor; }
+.tool:disabled { opacity: 0.45; cursor: default; }
+.pixel-board { touch-action: none; }
+.pixel-board.tool-pencil { cursor: url("/cursors/pencil.svg") 4 28, crosshair; }
+.pixel-board.tool-pen { cursor: url("/cursors/pen.svg") 5 28, crosshair; }
+.pixel-board.tool-brush { cursor: url("/cursors/brush.svg") 4 28, crosshair; }
+.pixel-board.tool-eraser { cursor: url("/cursors/eraser.svg") 15 13, crosshair; }
 .swatch { width: 1.6rem; height: 1.6rem; border: 3px solid #1a120c; padding: 0; }
 .swatch.on { outline: 3px solid var(--gold); }
 .frame, .panel, .auth-card {
@@ -232,6 +238,7 @@ h1 em { font-style: normal; color: var(--gold); }
 .queue { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
 .queue li { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .admin { display: grid; gap: 0.7rem; }
+.admin > .button { justify-self: start; }
 .timer { width: 3.4rem; height: 3.4rem; position: relative; display: grid; place-items: center; }
 .timer svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .timer-track { fill: none; stroke: #3a2a1c; stroke-width: 3; }

@@ -13,7 +13,9 @@ npm run dev
 
 http://localhost:3000
 
-`main` is the site that would be hosted. The `dev` branch puts the old lab button back. Days follow the Chicago date. Upcoming words live at `/admin` on your account. If that queue is empty, the day uses the harder fallback list in `src/lib/words.mjs`. Accounts and grids stay in `data/`, not in git.
+`main` is the site that would be hosted. The `dev` branch is `main` plus a Dev button for testing (new player, new day, ban). Merge `main` into `dev` to keep it current. Never merge `dev` into `main`.
+
+A new day starts at midnight Chicago time. The word comes from your queue at `/admin`. Set `ADMIN_USERNAME` to your username to own it. If the queue is empty, the day takes the next unused word from the fallback list in `src/lib/words.mjs`. Accounts and grids stay in `data/`, not in git.
 
 Grids are 32×32 palette indexes. A 3×32×32 RGB tensor is the same picture with the colors looked up. See `toRgbTensor` in `src/lib/palette.mjs`. We store the indexes.
 
@@ -21,7 +23,7 @@ Who gets shown, and why the old average doesn't settle, is in `MATH.md`. How log
 
 ## What a guess counts as
 
-A short name counts. `balloon` and `hot air balloon` both count for balloon, and a small typo counts on a longer word. A list, a pile of extra words, or profanity does not. Short words have to be exact, so `car` is not `cat`. The rules are in `src/lib/fairplay.mjs` and covered by `npm test`.
+A short name counts. `balloon` and `hot air balloon` both count for balloon. A list, a pile of extra words, or profanity does not. Words of 6 letters or fewer must be exact, because they have too many real neighbors (`lovely` is not `lonely`). Longer words forgive one slip if the first letter matches, so `belting` is not `melting`. The rules are in `src/lib/fairplay.mjs` and covered by `npm test`.
 
 The server keeps the clock. A late guess or drawing does not get extra time.
 
@@ -29,7 +31,7 @@ The server keeps the clock. A late guess or drawing does not get extra time.
 
 On submit, a local process checks the grid (rendered just for that check):
 
-- blank, filled-in, or photo-like
+- blank or filled in
 - the answer written out, using Tesseract on this machine
 - profanity read out of the picture
 - a family-friendly image check using NSFWJS on TensorFlow.js, also on this machine
@@ -43,5 +45,6 @@ Guests are fine. Register to put a username on your drawings. Registering while 
 ## Scripts
 
 - `npm run dev` — local site
-- `npm test` — guess grading, word list, and drawing weights
+- `npm test` — guess grading, word list, ranking
+- `node scripts/simulate-pool.mjs` — the selection simulation in `MATH.md`
 - `npm run build` / `npm start` — production mode on this machine

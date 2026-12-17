@@ -4,6 +4,7 @@ import {
   containsProfanity,
   gradeGuess,
   lcbScore,
+  rankOrder,
   rankScore,
   mentionsTarget,
   pickIndex,
@@ -50,6 +51,24 @@ test("short words do not fuzzy-match their neighbors", () => {
   assert.equal(gradeGuess("car", "cat").reason, "mismatch");
   assert.equal(gradeGuess("cats", "cat").reason, "plural");
   assert.equal(gradeGuess("cat", "cat").reason, "exact");
+});
+
+test("a different real word is not a typo", () => {
+  assert.equal(gradeGuess("lovely", "lonely").correct, false);
+  assert.equal(gradeGuess("bride", "pride").correct, false);
+  assert.equal(gradeGuess("belting", "melting").correct, false);
+  assert.equal(gradeGuess("learning", "yearning").correct, false);
+  assert.equal(gradeGuess("meltng", "melting").correct, true);
+  assert.equal(gradeGuess("nostalga", "nostalgia").correct, true);
+});
+
+test("an untested drawing never outranks a tested one", () => {
+  const order = rankOrder([
+    { k: 0, n: 0 },
+    { k: 0, n: 1 },
+    { k: 5, n: 6 },
+  ]);
+  assert.deepEqual(order, [2, 1, 0]);
 });
 
 test("aliases and their plurals count", () => {

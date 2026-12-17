@@ -1,9 +1,8 @@
 import fs from "fs";
-import { gradeGuess, lcbScore, pickIndex, qualityScore, rankScore, winnerIndex } from "./fairplay.mjs";
+import { gradeGuess, lcbScore, pickIndex, qualityScore, rankOrder, winnerIndex } from "./fairplay.mjs";
 import { containsProfanity } from "./fairplay.mjs";
-import { wordForNumber } from "./words.mjs";
+import { WORDS, wordForNumber } from "./words.mjs";
 import { inkCount, PIXEL_COUNT, sanitizeCells } from "./palette.mjs";
-import type { QueueItem } from "./store";
 import { renderGridPng } from "./grid.mjs";
 import { GameError } from "./auth";
 import { reviewDrawing } from "./review-client";
@@ -12,15 +11,15 @@ import {
   readDb,
   removeDrawingArtifacts,
   writeDrawingFile,
-  writeStrokesFile,
   readStrokesFile,
   drawingFile,
   type Day,
   type Database,
   type Drawing,
   type Play,
+  type QueueItem,
 } from "./store";
-import type { ClientPlay, GuessReason, HomeData, ResultView, Stroke } from "./types";
+import type { ClientPlay, GuessReason, HomeData, ResultView } from "./types";
 
 export const GUESS_MS = 30_000;
 export const DRAW_MS = 30_000;
@@ -86,19 +85,47 @@ function openToday(db: Database) {
     if (day.seedCells) placeSeed(db, day, day.seedCells);
     return;
   }
+  startNextDay(db, today);
+}
+
+function fallbackWord(db: Database, number: number) {
+  const used = new Set(db.days.map((day) => day.word));
+  for (const item of db.queue) used.add(item.word);
+  for (let offset = 0; offset < WORDS.length; offset += 1) {
+    const word = wordForNumber(number + offset);
+    if (!used.has(word)) return word;
+  }
+  return wordForNumber(number);
+}
+
+function startNextDay(db: Database, date: string) {
   const number = Math.max(0, ...db.days.map((item) => item.number)) + 1;
   const queued = db.queue.shift() ?? null;
   const next: Day = {
     id: crypto.randomUUID(),
     number,
-    word: queued?.word ?? wordForNumber(number),
-    date: today,
+    word: queued?.word ?? fallbackWord(db, number),
+    date,
     seedCells: null,
     createdAt: new Date().toISOString(),
   };
   db.days.push(next);
   db.settings.currentDayId = next.id;
   if (queued?.cells) placeSeed(db, next, queued.cells);
+  return next;
+}
+
+/** The round a player is in. A round started before midnight can still be finished. */
+function livePlay(db: Database, userId: string) {
+  const day = currentDay(db);
+  const today = playFor(db, userId, day.id);
+  if (today) return { play: today, day };
+  const open = db.plays
+    .filter((play) => play.userId === userId && play.phase !== "done")
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  if (!open) return { play: null, day };
+  const openDay = db.days.find((item) => item.id === open.dayId) ?? day;
+  return { play: open, day: openDay };
 }
 
 function clockStale(db: Database) {
@@ -278,33 +305,25 @@ export function getBoard(userId: string | null) {
   if (play?.phase !== "done") {
     return { unlocked: false as const, dayNumber: day.number };
   }
-  const drawings = db.drawings
-    .filter((drawing) => drawing.dayId === day.id && drawing.status === "pool")
-    .map((drawing) => ({
-      id: drawing.id,
-      username: drawing.username,
-      status: drawing.status,
-      reason: drawing.reason,
-      correctCount: drawing.correctCount,
-      shownCount: drawing.shownCount,
-      score: qualityScore(drawing.correctCount, drawing.shownCount),
-      yours: drawing.userId === userId,
-    }))
-    .sort((a, b) => {
-      if (a.status !== b.status) return a.status === "pool" ? -1 : 1;
-      return b.score - a.score;
-    });
+  const pool = poolDrawings(db, day.id);
+  const ordered = rankOrder(pool.map(evidenceOf)).map((index: number) => pool[index]);
+  const held = db.drawings.filter(
+    (drawing) => drawing.dayId === day.id && drawing.status !== "pool" && drawing.userId === userId,
+  );
+  const drawings = [...ordered, ...held].map((drawing) => ({
+    id: drawing.id,
+    username: drawing.username,
+    correctCount: drawing.status === "pool" ? drawing.correctCount : 0,
+    shownCount: drawing.status === "pool" ? drawing.shownCount : 0,
+    yours: drawing.userId === userId,
+  }));
   return { unlocked: true as const, dayNumber: day.number, word: day.word, drawings };
 }
 
 function dayRank(db: Database, drawing: Drawing) {
   const pool = poolDrawings(db, drawing.dayId);
-  const ordered = [...pool].sort((a, b) => {
-    const statsA = evidenceOf(a);
-    const statsB = evidenceOf(b);
-    return rankScore(statsB.k, statsB.n, statsB.speed) - rankScore(statsA.k, statsA.n, statsA.speed);
-  });
-  const place = ordered.findIndex((item) => item.id === drawing.id);
+  const order = rankOrder(pool.map(evidenceOf));
+  const place = order.findIndex((index: number) => pool[index].id === drawing.id);
   return place < 0 ? null : place + 1;
 }
 
@@ -338,8 +357,7 @@ export function getAccount(userId: string) {
   return {
     username: user.username,
     isGuest: user.isGuest,
-    admin: db.settings.adminUserId === user.id,
-    editorOpen: db.settings.adminUserId == null,
+    queueLink: db.settings.adminUserId === user.id || (db.settings.adminUserId == null && mayEdit(user)),
     drawings,
   };
 }
@@ -426,10 +444,9 @@ export function startOrResume(userId: string): ClientPlay {
 export function submitGuess(userId: string, rawGuess: string): ClientPlay {
   const guess = rawGuess.slice(0, 80);
   return mutate((db) => {
-    const day = currentDay(db);
-    const play = playFor(db, userId, day.id);
+    const { play, day } = livePlay(db, userId);
     if (!play) throw new GameError("Start the game first.", 409);
-    if (play.phase === "review") throw new GameError("Still checking the drawing.", 409);
+    if (play.phase === "review") throw new GameError("Still saving the drawing.", 409);
     if (play.phase !== "guess") return viewPlay(db, play);
     const late = !play.guessDeadline || Date.now() > new Date(play.guessDeadline).getTime() + GRACE_MS;
     const graded = late
@@ -446,58 +463,17 @@ export function submitGuess(userId: string, rawGuess: string): ClientPlay {
   });
 }
 
-function decodePng(dataUrl: string) {
-  const match = /^data:image\/png;base64,([a-z0-9+/=\r\n]+)$/i.exec(dataUrl.trim());
-  if (!match) throw new GameError("The drawing has to be a PNG.");
-  const buffer = Buffer.from(match[1], "base64");
-  if (buffer.length < 32 || buffer.length > 1_800_000) throw new GameError("That drawing file looks wrong.");
-  if (buffer[0] !== 0x89 || buffer[1] !== 0x50) throw new GameError("That drawing file looks wrong.");
-  return buffer;
-}
-
-export function sanitizeStrokes(input: unknown): Stroke[] {
-  if (!Array.isArray(input)) return [];
-  const strokes: Stroke[] = [];
-  let points = 0;
-  for (const item of input.slice(0, 500)) {
-    if (!item || typeof item !== "object") continue;
-    const record = item as Stroke;
-    if (!["pencil", "pen", "brush", "eraser"].includes(record.tool)) continue;
-    const color = typeof record.color === "string" && /^#[0-9a-f]{6}$/i.test(record.color) ? record.color : "#1c2430";
-    const size = Number(record.size);
-    const cleanPoints: Stroke["points"] = [];
-    if (!Array.isArray(record.points)) continue;
-    for (const point of record.points) {
-      if (points > 6000) break;
-      const x = Number(point?.x);
-      const y = Number(point?.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      cleanPoints.push({ x: Math.max(0, Math.min(700, x)), y: Math.max(0, Math.min(700, y)) });
-      points += 1;
-    }
-    if (cleanPoints.length === 0) continue;
-    strokes.push({
-      tool: record.tool,
-      color,
-      size: Number.isFinite(size) ? Math.max(1, Math.min(80, size)) : 4,
-      points: cleanPoints,
-    });
-  }
-  return strokes;
-}
-
 export async function submitDrawing(userId: string, rawCells: unknown): Promise<ClientPlay> {
   const cells = sanitizeCells(rawCells);
   if (!cells) throw new GameError("That grid is the wrong size.");
   const png = Buffer.from(renderGridPng(cells));
   const blank = inkCount(cells) < 8;
   const gate = mutate((db) => {
-    const day = currentDay(db);
-    const play = playFor(db, userId, day.id);
+    const { play, day } = livePlay(db, userId);
     const user = db.users.find((item) => item.id === userId);
     if (!play || !user) throw new GameError("Start the game first.", 409);
-    if (play.phase === "done") return { already: true as const };
-    if (play.phase === "review") throw new GameError("Still checking the drawing.", 409);
+    if (play.phase === "done") return { already: true as const, playId: play.id };
+    if (play.phase === "review") throw new GameError("Still saving the drawing.", 409);
     if (play.phase !== "draw") throw new GameError("It isn't time to draw yet.", 409);
     const late = !play.drawDeadline || Date.now() > new Date(play.drawDeadline).getTime() + GRACE_MS;
     const drawingId = crypto.randomUUID();
@@ -505,6 +481,7 @@ export async function submitDrawing(userId: string, rawCells: unknown): Promise<
     play.drawingId = drawingId;
     return {
       already: false as const,
+      playId: play.id,
       drawingId,
       late,
       word: day.word,
@@ -516,8 +493,7 @@ export async function submitDrawing(userId: string, rawCells: unknown): Promise<
 
   if (gate.already) {
     return mutate((db) => {
-      const day = currentDay(db);
-      const play = playFor(db, userId, day.id);
+      const play = db.plays.find((item) => item.id === gate.playId);
       if (!play) throw new GameError("Start the game first.", 409);
       return viewPlay(db, play);
     });
@@ -684,17 +660,7 @@ export function devSnapshot(userId: string | null) {
 
 export function devNewDay() {
   mutate((db) => {
-    const number = Math.max(0, ...db.days.map((day) => day.number)) + 1;
-    const day: Day = {
-      id: crypto.randomUUID(),
-      number,
-      word: wordForNumber(number),
-      date: todayKey(),
-      seedCells: null,
-      createdAt: new Date().toISOString(),
-    };
-    db.days.push(day);
-    db.settings.currentDayId = day.id;
+    startNextDay(db, todayKey());
   });
 }
 
@@ -836,11 +802,12 @@ function requireEditor(db: Database, userId: string) {
 export function getQueue(userId: string) {
   syncClock();
   const db = readDb();
-  if (!db.users.some((user) => user.id === userId)) return null;
+  const user = db.users.find((item) => item.id === userId);
+  if (!user) return null;
   const day = currentDay(db);
   return {
     isAdmin: db.settings.adminUserId === userId,
-    editorOpen: db.settings.adminUserId == null,
+    canClaim: db.settings.adminUserId == null && mayEdit(user),
     today: day.word,
     seeded: poolDrawings(db, day.id).some((drawing) => drawing.seed),
     queue: db.queue.map((item) => ({
@@ -851,12 +818,25 @@ export function getQueue(userId: string) {
   };
 }
 
+/**
+ * ADMIN_USERNAME names the one account that may edit the queue.
+ * Without it, a non-guest account can claim the seat only outside production.
+ */
+function mayEdit(user: { username: string; usernameKey: string; isGuest: boolean }) {
+  if (user.isGuest) return false;
+  const named = process.env.ADMIN_USERNAME?.trim().toLowerCase();
+  if (named) return user.usernameKey === named;
+  return process.env.NODE_ENV !== "production";
+}
+
 export function claimAdmin(userId: string) {
   return mutate((db) => {
     if (db.settings.adminUserId && db.settings.adminUserId !== userId) {
       throw new GameError("Someone already edits the queue.", 403);
     }
-    if (!db.users.some((user) => user.id === userId)) throw new GameError("Sign in again.", 401);
+    const user = db.users.find((item) => item.id === userId);
+    if (!user) throw new GameError("Sign in again.", 401);
+    if (!mayEdit(user)) throw new GameError("This account can't edit the queue.", 403);
     db.settings.adminUserId = userId;
     const day = currentDay(db);
     if (day.seedCells) placeSeed(db, day, day.seedCells);
