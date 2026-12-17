@@ -251,7 +251,7 @@ export function Game() {
       ) : null}
 
       {play.phase === "done" && play.result && play.word ? (
-        <Result play={play} word={play.word} dev={Boolean(payload?.dev)} />
+        <Result play={play} word={play.word} />
       ) : null}
 
       {error ? <p className="error">{error}</p> : null}
@@ -259,7 +259,7 @@ export function Game() {
   );
 }
 
-function Result({ play, word, dev }: { play: ClientPlay; word: string; dev: boolean }) {
+function Result({ play, word }: { play: ClientPlay; word: string }) {
   const result = play.result!;
   const [left, setLeft] = useState(result.rate);
   return (
@@ -290,7 +290,6 @@ function Result({ play, word, dev }: { play: ClientPlay; word: string; dev: bool
           {result.yourDrawing ? (
             <>
               <img src={`/api/drawings/${result.yourDrawing.id}`} alt="" />
-              <p>{result.yourDrawing.status === "pool" ? "In." : result.yourDrawing.reason || "Out."}</p>
             </>
           ) : (
             <p className="empty-frame">None.</p>
@@ -324,7 +323,6 @@ function Result({ play, word, dev }: { play: ClientPlay; word: string; dev: bool
           Home
         </a>
       </div>
-      {dev ? <p className="hint">Dev: new player, or new day.</p> : null}
     </section>
   );
 }

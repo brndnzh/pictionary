@@ -206,6 +206,11 @@ h1 em { font-style: normal; color: var(--gold); }
 .tools { margin-top: 0.6rem; display: grid; gap: 0.45rem; }
 .tool-row, .swatches { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .tool.on { background: #1a120c; color: var(--gold); }
+.nib { display: inline-block; background: currentColor; margin-right: 0.35rem; vertical-align: -2px; }
+.nib-pencil { width: 2px; height: 11px; }
+.nib-pen { width: 5px; height: 12px; }
+.nib-brush { width: 14px; height: 14px; border-radius: 50%; vertical-align: -3px; }
+.nib-eraser { width: 12px; height: 8px; background: #f3ead7; box-shadow: inset 0 0 0 2px currentColor; }
 .swatch { width: 1.6rem; height: 1.6rem; border: 3px solid #1a120c; padding: 0; }
 .swatch.on { outline: 3px solid var(--gold); }
 .frame, .panel, .auth-card {
@@ -222,6 +227,11 @@ h1 em { font-style: normal; color: var(--gold); }
 .rate-row { grid-template-columns: repeat(3, 1fr); margin-top: 1rem; }
 .rate-row img, .mini img, .recent img { width: 100%; background: #f3ead7; }
 .mini { background: #120e0a; border: 3px solid var(--gold); padding: 0.4rem; }
+.stat-row { display: flex; gap: 0.8rem; font-family: var(--display); font-size: 0.72rem; }
+.stat-row span { cursor: help; }
+.queue { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
+.queue li { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.admin { display: grid; gap: 0.7rem; }
 .timer { width: 3.4rem; height: 3.4rem; position: relative; display: grid; place-items: center; }
 .timer svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .timer-track { fill: none; stroke: #3a2a1c; stroke-width: 3; }

@@ -38,8 +38,6 @@ export type ResultView = {
   correct: boolean | null;
   yourDrawing: {
     id: string;
-    status: "pool" | "quarantined";
-    reason: string | null;
   } | null;
   best: {
     id: string;

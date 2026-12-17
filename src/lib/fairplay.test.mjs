@@ -4,6 +4,7 @@ import {
   containsProfanity,
   gradeGuess,
   lcbScore,
+  rankScore,
   mentionsTarget,
   pickIndex,
   qualityScore,
@@ -101,6 +102,19 @@ test("a proven drawing outranks one lucky hit", () => {
     { k: 0, n: 0 },
   ];
   assert.equal(winnerIndex(drawings), 1);
+});
+
+test("a faster drawing wins when the hit rate is tied", () => {
+  const slow = rankScore(6, 10, 0);
+  const fast = rankScore(6, 10, 1);
+  assert.ok(fast > slow);
+  assert.equal(
+    winnerIndex([
+      { k: 6, n: 10, speed: 0 },
+      { k: 6, n: 10, speed: 1 },
+    ]),
+    1,
+  );
 });
 
 test("new drawings are shown until the ladder fills", () => {

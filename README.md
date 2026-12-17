@@ -13,7 +13,7 @@ npm run dev
 
 http://localhost:3000
 
-Dev, bottom right on localhost: new player, new day, reset, ban. Accounts and grids stay in `data/`, not in git.
+`main` is the site that would be hosted. The `dev` branch puts the old lab button back. Days follow the Chicago date. Upcoming words live at `/admin` on your account. If that queue is empty, the day uses the harder fallback list in `src/lib/words.mjs`. Accounts and grids stay in `data/`, not in git.
 
 Grids are 32×32 palette indexes. A 3×32×32 RGB tensor is the same picture with the colors looked up. See `toRgbTensor` in `src/lib/palette.mjs`. We store the indexes.
 
@@ -34,7 +34,7 @@ On submit, a local process checks the grid (rendered just for that check):
 - profanity read out of the picture
 - a family-friendly image check using NSFWJS on TensorFlow.js, also on this machine
 
-Nothing is sent to an AI API. The first real drawing downloads the OCR language data and the image model, so it can take a minute. If that download fails, the drawing stays out and Dev can release it, or you can turn on **Skip image checks** while you test the loop.
+Nothing is sent to an AI API. The player is not told the result. The drawing still shows up in their own gallery. If a check fails, or the checker itself can't run, that drawing is simply never dealt out.
 
 ## Accounts
 

@@ -10,17 +10,29 @@ export type DrawingBoardHandle = {
 const SIZE = ["pencil", "pen", "brush", "eraser"] as const;
 type Tool = (typeof SIZE)[number];
 
-function stamp(cells: Uint8Array, x: number, y: number, tool: Tool, color: number) {
-  const radius = tool === "brush" ? 1 : tool === "pen" ? 0 : 0;
+function put(cells: Uint8Array, x: number, y: number, ink: number) {
+  if (x < 0 || y < 0 || x >= PIXEL || y >= PIXEL) return;
+  cells[y * PIXEL + x] = ink;
+}
+
+function stamp(cells: Uint8Array, x: number, y: number, tool: Tool, color: number, step: number) {
+  if (tool === "pencil") {
+    if (step % 2 === 1) put(cells, x, y, color);
+    return;
+  }
+  if (tool === "pen") {
+    put(cells, x, y, color);
+    put(cells, x + 1, y, color);
+    put(cells, x, y + 1, color);
+    put(cells, x + 1, y + 1, color);
+    return;
+  }
   const ink = tool === "eraser" ? 0 : color;
-  const span = tool === "brush" ? 1 : 0;
+  const span = tool === "brush" ? 2 : 1;
   for (let dy = -span; dy <= span; dy += 1) {
     for (let dx = -span; dx <= span; dx += 1) {
-      if (radius === 1 && dx * dx + dy * dy > 2) continue;
-      const cx = x + dx;
-      const cy = y + dy;
-      if (cx < 0 || cy < 0 || cx >= PIXEL || cy >= PIXEL) continue;
-      cells[cy * PIXEL + cx] = ink;
+      if (dx * dx + dy * dy > span * span + span) continue;
+      put(cells, x + dx, y + dy, ink);
     }
   }
 }
@@ -31,6 +43,7 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard
   const toolRef = useRef<Tool>("pen");
   const colorRef = useRef(1);
   const painting = useRef(false);
+  const step = useRef(0);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState(1);
 
@@ -67,7 +80,8 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard
 
   function paint(event: React.PointerEvent<HTMLCanvasElement>) {
     const { x, y } = cellAt(event);
-    stamp(cells.current, x, y, toolRef.current, colorRef.current);
+    step.current += 1;
+    stamp(cells.current, x, y, toolRef.current, colorRef.current, step.current);
     redraw();
   }
 
@@ -110,6 +124,7 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard
                 setTool(item);
               }}
             >
+              <i className={`nib nib-${item}`} aria-hidden />
               {item}
             </button>
           ))}

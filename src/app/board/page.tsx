@@ -33,11 +33,7 @@ export default async function BoardPage() {
               {drawing.yours ? " · you" : ""}
             </p>
             <p className="hint">
-              {drawing.status === "pool"
-                ? drawing.shownCount === 0
-                  ? "No guesses yet"
-                  : `${drawing.correctCount} of ${drawing.shownCount}`
-                : drawing.reason}
+              {drawing.shownCount === 0 ? "No guesses yet" : `${drawing.correctCount} of ${drawing.shownCount}`}
             </p>
           </article>
         ))}

@@ -10,7 +10,7 @@ export default async function AccountPage() {
   if (!user) {
     return (
       <main className="sheet">
-        <h1>You’re not signed in.</h1>
+        <h1>Sign in first.</h1>
         <div className="row-actions">
           <Link className="button" href="/login">
             Log in
@@ -29,25 +29,27 @@ export default async function AccountPage() {
       <h1>{user.username}</h1>
       {account?.isGuest ? (
         <p>
-          Drawings under this guest stay anonymous-looking until you <Link href="/register">claim a username</Link>.
+          <Link href="/register">Claim a username</Link>
         </p>
-      ) : (
-        <p>Your name is what other players see on a drawing.</p>
-      )}
+      ) : null}
+      <p>
+        <Link href="/admin">Queue</Link>
+      </p>
       <AccountActions />
-      <h2>Your drawings</h2>
+      <h2>Yours</h2>
       {account && account.drawings.length > 0 ? (
         <div className="account-grid">
           {account.drawings.map((drawing) => (
             <article key={drawing.id} className="mini">
-              <img src={`/api/drawings/${drawing.id}`} alt="Your drawing" />
-              <p>{drawing.current ? "Today" : drawing.word ? drawing.word : `No. ${drawing.dayNumber}`}</p>
-              <p className="hint">
-                {drawing.status === "pool"
-                  ? drawing.shownCount === 0
-                    ? "No guesses yet"
-                    : `${drawing.correctCount} of ${drawing.shownCount}`
-                  : drawing.reason}
+              <img src={`/api/drawings/${drawing.id}`} alt="" />
+              <p>
+                {drawing.word ?? `No. ${drawing.dayNumber}`}
+                {drawing.current ? " · today" : ""}
+              </p>
+              <p className="stat-row">
+                <span title="Guesses that named it">{drawing.percent == null ? "—" : `${drawing.percent}%`}</span>
+                <span title="Place among that day's drawings">{drawing.rank == null ? "—" : `#${drawing.rank}`}</span>
+                <span title="Average time when right">{drawing.seconds == null ? "—" : `${drawing.seconds}s`}</span>
               </p>
             </article>
           ))}

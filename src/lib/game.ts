@@ -1,8 +1,9 @@
 import fs from "fs";
-import { gradeGuess, lcbScore, pickIndex, qualityScore, winnerIndex } from "./fairplay.mjs";
+import { gradeGuess, lcbScore, pickIndex, qualityScore, rankScore, winnerIndex } from "./fairplay.mjs";
 import { containsProfanity } from "./fairplay.mjs";
 import { wordForNumber } from "./words.mjs";
 import { inkCount, PIXEL_COUNT, sanitizeCells } from "./palette.mjs";
+import type { QueueItem } from "./store";
 import { renderGridPng } from "./grid.mjs";
 import { GameError } from "./auth";
 import { reviewDrawing } from "./review-client";
@@ -31,6 +32,89 @@ function currentDay(db: Database): Day {
   return day;
 }
 
+export function todayKey(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Chicago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+function speedOf(drawing: Drawing) {
+  if (!drawing.correctTimeCount) return 0.5;
+  return Math.min(1, Math.max(0, 1 - drawing.correctTimeSumMs / drawing.correctTimeCount / 30_000));
+}
+
+function placeSeed(db: Database, day: Day, cells: number[]) {
+  const admin = db.users.find((user) => user.id === db.settings.adminUserId);
+  if (!admin) {
+    day.seedCells = cells;
+    return;
+  }
+  if (db.drawings.some((drawing) => drawing.dayId === day.id && drawing.seed)) return;
+  db.drawings.push({
+    id: crypto.randomUUID(),
+    dayId: day.id,
+    userId: admin.id,
+    username: admin.username,
+    createdAt: new Date().toISOString(),
+    status: "pool",
+    reason: null,
+    correctCount: 0,
+    shownCount: 0,
+    ratingGood: 0,
+    ratingBad: 0,
+    correctTimeSumMs: 0,
+    correctTimeCount: 0,
+    seed: true,
+    cells,
+    review: null,
+  });
+  day.seedCells = null;
+}
+
+function openToday(db: Database) {
+  const today = todayKey();
+  const day = currentDay(db);
+  if (!day.date) {
+    day.date = today;
+    if (day.seedCells) placeSeed(db, day, day.seedCells);
+    return;
+  }
+  if (day.date >= today) {
+    if (day.seedCells) placeSeed(db, day, day.seedCells);
+    return;
+  }
+  const number = Math.max(0, ...db.days.map((item) => item.number)) + 1;
+  const queued = db.queue.shift() ?? null;
+  const next: Day = {
+    id: crypto.randomUUID(),
+    number,
+    word: queued?.word ?? wordForNumber(number),
+    date: today,
+    seedCells: null,
+    createdAt: new Date().toISOString(),
+  };
+  db.days.push(next);
+  db.settings.currentDayId = next.id;
+  if (queued?.cells) placeSeed(db, next, queued.cells);
+}
+
+function clockStale(db: Database) {
+  const day = currentDay(db);
+  if (!day.date || day.date < todayKey()) return true;
+  return Boolean(day.seedCells && db.settings.adminUserId);
+}
+
+export function syncClock() {
+  const db = readDb();
+  if (!clockStale(db)) return;
+  mutate((live) => {
+    if (clockStale(live)) openToday(live);
+  });
+}
+
 function poolDrawings(db: Database, dayId: string) {
   return db.drawings.filter((drawing) => drawing.dayId === dayId && drawing.status === "pool");
 }
@@ -39,6 +123,7 @@ function evidenceOf(drawing: Drawing) {
   return {
     k: drawing.correctCount + drawing.ratingGood,
     n: drawing.shownCount + drawing.ratingGood + drawing.ratingBad,
+    speed: speedOf(drawing),
   };
 }
 
@@ -55,7 +140,7 @@ function playFor(db: Database, userId: string, dayId: string) {
   return db.plays.find((play) => play.userId === userId && play.dayId === dayId) ?? null;
 }
 
-function applyGuessScore(db: Database, play: Play, correct: boolean) {
+function applyGuessScore(db: Database, play: Play, correct: boolean, elapsedMs: number | null = null) {
   if (play.guessScored || !play.shownDrawingId) return;
   const drawing = db.drawings.find((item) => item.id === play.shownDrawingId);
   if (!drawing || drawing.status !== "pool") {
@@ -63,7 +148,13 @@ function applyGuessScore(db: Database, play: Play, correct: boolean) {
     return;
   }
   drawing.shownCount += 1;
-  if (correct) drawing.correctCount += 1;
+  if (correct) {
+    drawing.correctCount += 1;
+    if (elapsedMs != null && elapsedMs >= 0 && elapsedMs <= 30_000) {
+      drawing.correctTimeSumMs += elapsedMs;
+      drawing.correctTimeCount += 1;
+    }
+  }
   play.guessScored = true;
 }
 
@@ -92,9 +183,7 @@ function resultFor(db: Database, play: Play, userId: string): ResultView {
     guess: play.guess,
     guessReason: play.guessReason,
     correct: play.isFirst ? null : play.guessCorrect,
-    yourDrawing: yours
-      ? { id: yours.id, status: yours.status, reason: yours.reason }
-      : null,
+    yourDrawing: yours ? { id: yours.id } : null,
     best: best
       ? {
           id: best.id,
@@ -132,6 +221,7 @@ function viewPlay(db: Database, play: Play): ClientPlay {
 }
 
 export function getHome(userId: string | null): HomeData {
+  syncClock();
   const db = readDb();
   const day = currentDay(db);
   const user = userId ? db.users.find((item) => item.id === userId) ?? null : null;
@@ -181,6 +271,7 @@ export function getHome(userId: string | null): HomeData {
 }
 
 export function getBoard(userId: string | null) {
+  syncClock();
   const db = readDb();
   const day = currentDay(db);
   const play = userId ? playFor(db, userId, day.id) : null;
@@ -188,7 +279,7 @@ export function getBoard(userId: string | null) {
     return { unlocked: false as const, dayNumber: day.number };
   }
   const drawings = db.drawings
-    .filter((drawing) => drawing.dayId === day.id && (drawing.status === "pool" || drawing.userId === userId))
+    .filter((drawing) => drawing.dayId === day.id && drawing.status === "pool")
     .map((drawing) => ({
       id: drawing.id,
       username: drawing.username,
@@ -206,7 +297,19 @@ export function getBoard(userId: string | null) {
   return { unlocked: true as const, dayNumber: day.number, word: day.word, drawings };
 }
 
+function dayRank(db: Database, drawing: Drawing) {
+  const pool = poolDrawings(db, drawing.dayId);
+  const ordered = [...pool].sort((a, b) => {
+    const statsA = evidenceOf(a);
+    const statsB = evidenceOf(b);
+    return rankScore(statsB.k, statsB.n, statsB.speed) - rankScore(statsA.k, statsA.n, statsA.speed);
+  });
+  const place = ordered.findIndex((item) => item.id === drawing.id);
+  return place < 0 ? null : place + 1;
+}
+
 export function getAccount(userId: string) {
+  syncClock();
   const db = readDb();
   const user = db.users.find((item) => item.id === userId);
   if (!user) return null;
@@ -215,18 +318,30 @@ export function getAccount(userId: string) {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((drawing) => {
       const day = db.days.find((item) => item.id === drawing.dayId);
+      const pool = day ? poolDrawings(db, day.id) : [];
+      const seconds = drawing.correctTimeCount
+        ? Math.round(drawing.correctTimeSumMs / drawing.correctTimeCount / 100) / 10
+        : null;
       return {
         id: drawing.id,
-        word: day && day.id !== db.settings.currentDayId ? day.word : null,
+        word: day?.word ?? null,
         dayNumber: day?.number ?? 0,
         status: drawing.status,
         reason: drawing.reason,
-        correctCount: drawing.correctCount,
-        shownCount: drawing.shownCount,
+        percent: drawing.shownCount ? Math.round((100 * drawing.correctCount) / drawing.shownCount) : null,
+        rank: drawing.status === "pool" ? dayRank(db, drawing) : null,
+        of: pool.length,
+        seconds,
         current: day?.id === db.settings.currentDayId,
       };
     });
-  return { username: user.username, isGuest: user.isGuest, drawings };
+  return {
+    username: user.username,
+    isGuest: user.isGuest,
+    admin: db.settings.adminUserId === user.id,
+    editorOpen: db.settings.adminUserId == null,
+    drawings,
+  };
 }
 
 export function drawingAccess(userId: string | null, drawingId: string): "ok" | "missing" | "denied" {
@@ -260,6 +375,7 @@ export function startOrResume(userId: string): ClientPlay {
     const user = db.users.find((item) => item.id === userId);
     if (!user) throw new GameError("Sign in again.", 401);
     if (user.banned) throw new GameError("This account is banned.", 403);
+    openToday(db);
     const day = currentDay(db);
     let play = playFor(db, userId, day.id);
     if (!play) {
@@ -322,7 +438,8 @@ export function submitGuess(userId: string, rawGuess: string): ClientPlay {
     play.guess = guess.trim();
     play.guessCorrect = graded.correct;
     play.guessReason = graded.reason;
-    applyGuessScore(db, play, graded.correct);
+    const elapsed = graded.correct ? Date.now() - new Date(play.startedAt).getTime() : null;
+    applyGuessScore(db, play, graded.correct, elapsed);
     play.phase = "draw";
     play.drawDeadline = new Date(Date.now() + DRAW_MS).toISOString();
     return viewPlay(db, play);
@@ -457,6 +574,9 @@ export async function submitDrawing(userId: string, rawCells: unknown): Promise<
       shownCount: 0,
       ratingGood: 0,
       ratingBad: 0,
+      correctTimeSumMs: 0,
+      correctTimeCount: 0,
+      seed: false,
       cells,
       review,
     });
@@ -569,6 +689,8 @@ export function devNewDay() {
       id: crypto.randomUUID(),
       number,
       word: wordForNumber(number),
+      date: todayKey(),
+      seedCells: null,
       createdAt: new Date().toISOString(),
     };
     db.days.push(day);
@@ -694,6 +816,7 @@ export function devBan(userId: string) {
 }
 
 export function getMuseum() {
+  syncClock();
   const db = readDb();
   const current = currentDay(db);
   return db.days
@@ -704,4 +827,80 @@ export function getMuseum() {
       if (!best) return [];
       return [{ dayNumber: day.number, word: day.word, drawingId: best.id, username: best.username }];
     });
+}
+
+function requireEditor(db: Database, userId: string) {
+  if (db.settings.adminUserId !== userId) throw new GameError("Not the editor.", 403);
+}
+
+export function getQueue(userId: string) {
+  syncClock();
+  const db = readDb();
+  if (!db.users.some((user) => user.id === userId)) return null;
+  const day = currentDay(db);
+  return {
+    isAdmin: db.settings.adminUserId === userId,
+    editorOpen: db.settings.adminUserId == null,
+    today: day.word,
+    seeded: poolDrawings(db, day.id).some((drawing) => drawing.seed),
+    queue: db.queue.map((item) => ({
+      id: item.id,
+      word: item.word,
+      hasCells: Boolean(item.cells && item.cells.length),
+    })),
+  };
+}
+
+export function claimAdmin(userId: string) {
+  return mutate((db) => {
+    if (db.settings.adminUserId && db.settings.adminUserId !== userId) {
+      throw new GameError("Someone already edits the queue.", 403);
+    }
+    if (!db.users.some((user) => user.id === userId)) throw new GameError("Sign in again.", 401);
+    db.settings.adminUserId = userId;
+    const day = currentDay(db);
+    if (day.seedCells) placeSeed(db, day, day.seedCells);
+    return true;
+  });
+}
+
+export function addToQueue(userId: string, rawWord: string, rawCells: unknown) {
+  const word = rawWord.trim().toLowerCase();
+  if (!/^[a-z]{3,16}$/.test(word)) throw new GameError("One word, 3 to 16 letters.");
+  if (containsProfanity(word)) throw new GameError("Pick a family-friendly word.");
+  const cells = rawCells == null ? null : sanitizeCells(rawCells);
+  if (rawCells != null && !cells) throw new GameError("That grid is the wrong size.");
+  if (cells && inkCount(cells) < 8) throw new GameError("Draw something first.");
+  return mutate((db) => {
+    requireEditor(db, userId);
+    if (db.queue.some((item) => item.word === word) || currentDay(db).word === word) {
+      throw new GameError("That word is already lined up.");
+    }
+    const item: QueueItem = {
+      id: crypto.randomUUID(),
+      word,
+      cells,
+      createdAt: new Date().toISOString(),
+    };
+    db.queue.push(item);
+    return item.id;
+  });
+}
+
+export function moveQueueItem(userId: string, id: string, dir: number) {
+  mutate((db) => {
+    requireEditor(db, userId);
+    const index = db.queue.findIndex((item) => item.id === id);
+    const next = index + (dir < 0 ? -1 : 1);
+    if (index < 0 || next < 0 || next >= db.queue.length) return;
+    const [item] = db.queue.splice(index, 1);
+    db.queue.splice(next, 0, item);
+  });
+}
+
+export function removeQueueItem(userId: string, id: string) {
+  mutate((db) => {
+    requireEditor(db, userId);
+    db.queue = db.queue.filter((item) => item.id !== id);
+  });
 }

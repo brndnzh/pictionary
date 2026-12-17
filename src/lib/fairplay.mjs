@@ -236,6 +236,16 @@ export function ucbScore(correct, shown) {
   return wilsonBound(PRIOR_CORRECT + correct, PRIOR_TOTAL + shown, true);
 }
 
+/** 1 is an instant correct guess. 0 used the whole half minute. Missing times sit in the middle. */
+export function paceOf(speed) {
+  const value = typeof speed === "number" ? speed : 0.5;
+  return 0.7 + 0.3 * Math.min(1, Math.max(0, value));
+}
+
+export function rankScore(correct, shown, speed) {
+  return lcbScore(correct, shown) * paceOf(speed);
+}
+
 function gammaSample(rand, shape) {
   if (shape < 1) return gammaSample(rand, shape + 1) * rand() ** (1 / shape);
   const d = shape - 1 / 3;
@@ -282,7 +292,11 @@ export function pickIndex(drawings, rand) {
     return unseen[Math.floor(rand() * unseen.length)];
   }
   const ladder = [...seen]
-    .sort((a, b) => ucbScore(drawings[b].k, drawings[b].n) - ucbScore(drawings[a].k, drawings[a].n))
+    .sort(
+      (a, b) =>
+        ucbScore(drawings[b].k, drawings[b].n) * paceOf(drawings[b].speed) -
+        ucbScore(drawings[a].k, drawings[a].n) * paceOf(drawings[a].speed),
+    )
     .slice(0, LADDER_SIZE);
   if (ladder.length === 0) return unseen[0] ?? 0;
   if (rand() < 0.12) return ladder[Math.floor(rand() * ladder.length)];
@@ -307,7 +321,7 @@ export function winnerIndex(drawings) {
   const pool = proven.length ? proven : drawings.map((drawing, index) => ({ drawing, index })).filter((item) => item.drawing.n >= 1);
   const ranked = pool.length ? pool : drawings.map((drawing, index) => ({ drawing, index }));
   ranked.sort((a, b) => {
-    const gap = lcbScore(b.drawing.k, b.drawing.n) - lcbScore(a.drawing.k, a.drawing.n);
+    const gap = rankScore(b.drawing.k, b.drawing.n, b.drawing.speed) - rankScore(a.drawing.k, a.drawing.n, a.drawing.speed);
     if (Math.abs(gap) > 1e-9) return gap;
     return a.index - b.index;
   });

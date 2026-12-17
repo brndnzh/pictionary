@@ -24,6 +24,15 @@ export type Day = {
   id: string;
   number: number;
   word: string;
+  date: string | null;
+  seedCells: number[] | null;
+  createdAt: string;
+};
+
+export type QueueItem = {
+  id: string;
+  word: string;
+  cells: number[] | null;
   createdAt: string;
 };
 
@@ -39,6 +48,9 @@ export type Drawing = {
   shownCount: number;
   ratingGood: number;
   ratingBad: number;
+  correctTimeSumMs: number;
+  correctTimeCount: number;
+  seed: boolean;
   cells: number[] | null;
   review: ReviewDebug | null;
 };
@@ -81,6 +93,7 @@ export type Play = {
 export type Settings = {
   currentDayId: string;
   bypassReview: boolean;
+  adminUserId: string | null;
 };
 
 export type Database = {
@@ -92,6 +105,7 @@ export type Database = {
   plays: Play[];
   ratings: Rating[];
   reports: Report[];
+  queue: QueueItem[];
   settings: Settings;
 };
 
@@ -106,6 +120,8 @@ function emptyDatabase(): Database {
     id: crypto.randomUUID(),
     number: 1,
     word: wordForNumber(1),
+    date: null,
+    seedCells: null,
     createdAt: new Date().toISOString(),
   };
   return {
@@ -117,7 +133,8 @@ function emptyDatabase(): Database {
     plays: [],
     ratings: [],
     reports: [],
-    settings: { currentDayId: day.id, bypassReview: false },
+    queue: [],
+    settings: { currentDayId: day.id, bypassReview: false, adminUserId: null },
   };
 }
 
@@ -189,13 +206,22 @@ function readUnlocked(): Database {
     return seeded;
   }
   const parsed = JSON.parse(fs.readFileSync(DB_PATH, "utf8")) as Database;
-  if (!parsed.settings) parsed.settings = { currentDayId: parsed.days[0]?.id ?? "", bypassReview: false };
+  if (!parsed.settings) parsed.settings = { currentDayId: parsed.days[0]?.id ?? "", bypassReview: false, adminUserId: null };
+  parsed.settings.adminUserId ??= null;
   parsed.ratings ??= [];
   parsed.reports ??= [];
+  parsed.queue ??= [];
   for (const user of parsed.users) user.banned ??= false;
+  for (const day of parsed.days) {
+    day.date ??= null;
+    day.seedCells ??= null;
+  }
   for (const drawing of parsed.drawings) {
     drawing.ratingGood ??= 0;
     drawing.ratingBad ??= 0;
+    drawing.correctTimeSumMs ??= 0;
+    drawing.correctTimeCount ??= 0;
+    drawing.seed ??= false;
     drawing.cells ??= null;
   }
   return parsed;
