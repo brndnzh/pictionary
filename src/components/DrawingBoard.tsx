@@ -5,19 +5,24 @@ import { PALETTE, PIXEL } from "@/lib/palette.mjs";
 
 export type DrawingBoardHandle = {
   exportCells: () => number[];
+  clear: () => void;
 };
 
-const SIZE = ["pencil", "pen", "brush", "eraser"] as const;
-type Tool = (typeof SIZE)[number];
+const TOOLS = ["pencil", "pen", "brush", "eraser"] as const;
+type Tool = (typeof TOOLS)[number];
+type Cell = { x: number; y: number };
+
+const UNDO_LIMIT = 40;
 
 function put(cells: Uint8Array, x: number, y: number, ink: number) {
   if (x < 0 || y < 0 || x >= PIXEL || y >= PIXEL) return;
   cells[y * PIXEL + x] = ink;
 }
 
-function stamp(cells: Uint8Array, x: number, y: number, tool: Tool, color: number, step: number) {
+/** Pencil 1px, pen 2px, brush and eraser a round 5px tip. */
+function stamp(cells: Uint8Array, x: number, y: number, tool: Tool, color: number) {
   if (tool === "pencil") {
-    if (step % 2 === 1) put(cells, x, y, color);
+    put(cells, x, y, color);
     return;
   }
   if (tool === "pen") {
@@ -28,24 +33,48 @@ function stamp(cells: Uint8Array, x: number, y: number, tool: Tool, color: numbe
     return;
   }
   const ink = tool === "eraser" ? 0 : color;
-  const span = tool === "brush" ? 2 : 1;
-  for (let dy = -span; dy <= span; dy += 1) {
-    for (let dx = -span; dx <= span; dx += 1) {
-      if (dx * dx + dy * dy > span * span + span) continue;
+  for (let dy = -2; dy <= 2; dy += 1) {
+    for (let dx = -2; dx <= 2; dx += 1) {
+      if (dx * dx + dy * dy > 5) continue;
       put(cells, x + dx, y + dy, ink);
+    }
+  }
+}
+
+/** Every cell on the straight line between two cells, so a fast drag doesn't leave gaps. */
+function lineCells(from: Cell, to: Cell) {
+  const out: Cell[] = [];
+  let { x, y } = from;
+  const dx = Math.abs(to.x - x);
+  const dy = -Math.abs(to.y - y);
+  const sx = x < to.x ? 1 : -1;
+  const sy = y < to.y ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    out.push({ x, y });
+    if (x === to.x && y === to.y) return out;
+    const e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      x += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      y += sy;
     }
   }
 }
 
 export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard(_props, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const cells = useRef(new Uint8Array(PIXEL * PIXEL));
+  const cells = useRef<Uint8Array>(new Uint8Array(PIXEL * PIXEL));
+  const history = useRef<Uint8Array[]>([]);
   const toolRef = useRef<Tool>("pen");
   const colorRef = useRef(1);
-  const painting = useRef(false);
-  const step = useRef(0);
+  const last = useRef<Cell | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState(1);
+  const [canUndo, setCanUndo] = useState(false);
 
   function redraw() {
     const canvas = canvasRef.current;
@@ -62,27 +91,58 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard
     }
   }
 
+  function remember() {
+    history.current.push(cells.current.slice());
+    if (history.current.length > UNDO_LIMIT) history.current.shift();
+    setCanUndo(true);
+  }
+
+  function undo() {
+    const previous = history.current.pop();
+    if (!previous) return;
+    cells.current = previous;
+    setCanUndo(history.current.length > 0);
+    redraw();
+  }
+
+  function clear() {
+    if (cells.current.some((cell) => cell > 0)) remember();
+    cells.current.fill(0);
+    redraw();
+  }
+
   useEffect(() => {
     redraw();
   }, []);
 
   useImperativeHandle(ref, () => ({
     exportCells: () => Array.from(cells.current),
+    clear: () => {
+      history.current = [];
+      setCanUndo(false);
+      cells.current.fill(0);
+      redraw();
+    },
   }));
 
-  function cellAt(event: React.PointerEvent<HTMLCanvasElement>) {
-    const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
+  function cellAt(event: React.PointerEvent<HTMLCanvasElement>): Cell {
+    const rect = canvasRef.current!.getBoundingClientRect();
     const x = Math.floor(((event.clientX - rect.left) / rect.width) * PIXEL);
     const y = Math.floor(((event.clientY - rect.top) / rect.height) * PIXEL);
     return { x: Math.max(0, Math.min(PIXEL - 1, x)), y: Math.max(0, Math.min(PIXEL - 1, y)) };
   }
 
-  function paint(event: React.PointerEvent<HTMLCanvasElement>) {
-    const { x, y } = cellAt(event);
-    step.current += 1;
-    stamp(cells.current, x, y, toolRef.current, colorRef.current, step.current);
+  function paintTo(next: Cell) {
+    const from = last.current ?? next;
+    for (const cell of lineCells(from, next)) {
+      stamp(cells.current, cell.x, cell.y, toolRef.current, colorRef.current);
+    }
+    last.current = next;
     redraw();
+  }
+
+  function stop() {
+    last.current = null;
   }
 
   return (
@@ -91,30 +151,28 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard
         ref={canvasRef}
         width={512}
         height={512}
-        className="pixel-board"
+        className={`pixel-board tool-${tool}`}
         onPointerDown={(event) => {
-          painting.current = true;
           try {
             event.currentTarget.setPointerCapture(event.pointerId);
           } catch {
             /* injected events have no capture */
           }
-          paint(event);
+          remember();
+          last.current = null;
+          paintTo(cellAt(event));
         }}
         onPointerMove={(event) => {
-          if (!painting.current) return;
-          paint(event);
+          if (!last.current) return;
+          paintTo(cellAt(event));
         }}
-        onPointerUp={() => {
-          painting.current = false;
-        }}
-        onPointerCancel={() => {
-          painting.current = false;
-        }}
+        onPointerUp={stop}
+        onPointerCancel={stop}
+        onPointerLeave={stop}
       />
       <div className="tools">
         <div className="tool-row">
-          {SIZE.map((item) => (
+          {TOOLS.map((item) => (
             <button
               key={item}
               type="button"
@@ -128,14 +186,10 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard
               {item}
             </button>
           ))}
-          <button
-            type="button"
-            className="tool"
-            onClick={() => {
-              cells.current.fill(0);
-              redraw();
-            }}
-          >
+          <button type="button" className="tool" disabled={!canUndo} onClick={undo}>
+            undo
+          </button>
+          <button type="button" className="tool" onClick={clear}>
             clear
           </button>
         </div>
@@ -146,10 +200,14 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle>(function DrawingBoard
               type="button"
               className={color === index + 1 ? "swatch on" : "swatch"}
               style={{ background: hex }}
-              aria-label={hex}
+              aria-label={`Color ${index + 1}`}
               onClick={() => {
                 colorRef.current = index + 1;
                 setColor(index + 1);
+                if (toolRef.current === "eraser") {
+                  toolRef.current = "pen";
+                  setTool("pen");
+                }
               }}
             />
           ))}

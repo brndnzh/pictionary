@@ -35,6 +35,14 @@ Counts are guesses plus optional Good/Bad ratings. A guess is "could you name it
 
 The winner is the picture with the highest **lower** bound (Wilson, 80%, on prior + counts), among pictures with at least 3 looks if any exist. A single lucky hit does not beat a picture people keep naming. `lcbScore(8, 10) > lcbScore(1, 1)`.
 
+## Speed
+
+When a guess is right, the server stores how long it took from the picture appearing to the answer. A drawing's average gives it a speed from 1 (instant) to 0 (used the whole 30 seconds). A drawing with no correct guesses sits at 0.5.
+
+Rank score is the lower bound times `0.7 + 0.3 × speed`. Hit rate still decides most of it. Two drawings named equally often are separated by which one people got faster. The same factor is applied to the ladder's upper bound, so quick drawings also get shown a little more.
+
+Ranks are tiered: 3+ looks, then 1–2, then unseen. An untested drawing never sits above a tested one. Your gallery's "#2 of 9" uses exactly the same order as the Best drawing on the result screen.
+
 ## Ratings and junk votes
 
 After you finish, you can mark up to a few other pictures Good or Bad.
@@ -45,4 +53,4 @@ After you finish, you can mark up to a few other pictures Good or Bad.
 - Two votes closer than 450ms are rejected.
 - If 8 or more of your votes are in and at least 85% are Bad, later votes are stored and **not counted**. That is the "spam Bad so mine looks better" case. You still can't rate your own, so the useful version of the attack is burying everyone else.
 
-This is not real bot defense. It catches a frantic clicker and a one-note griefer. It does not catch a room of accounts, a shared IP, or someone who mixes in just enough Good votes. Those need account age, finished rounds (already required), and later a ban list. Dev → Ban pulls that player's pictures out of the pool.
+This is not real bot defense. It catches a frantic clicker and a one-note griefer. It does not catch a room of accounts, a shared IP, or someone who mixes in just enough Good votes. Those need account age, finished rounds (already required), and later a ban list. On the `dev` branch, Ban pulls that player's pictures out of the pool.
