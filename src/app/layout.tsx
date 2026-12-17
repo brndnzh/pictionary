@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Pixelify_Sans, Press_Start_2P } from "next/font/google";
+import { DevDock } from "@/components/DevDock";
 import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
 
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <SiteHeader />
         {children}
+        <DevDock />
       </body>
     </html>
   );
