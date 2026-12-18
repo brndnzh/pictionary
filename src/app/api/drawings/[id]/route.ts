@@ -10,9 +10,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const { id } = await context.params;
   if (!UUID.test(id)) return new Response(null, { status: 404 });
   const user = await getCurrentUser();
-  const allowed = devToolsAllowed(request) || drawingAccess(user?.id ?? null, id) === "ok";
+  const allowed = devToolsAllowed(request) || (await drawingAccess(user?.id ?? null, id)) === "ok";
   if (!allowed) return new Response(null, { status: 404 });
-  const bytes = drawingPng(id);
+  const bytes = await drawingPng(id);
   if (!bytes) return new Response(null, { status: 404 });
   return new Response(new Uint8Array(bytes), {
     headers: {

@@ -1,6 +1,9 @@
 node_modules
 .next
 data
+.env
+.env.local
+.env*.local
 *.log
 *.traineddata
 .DS_Store

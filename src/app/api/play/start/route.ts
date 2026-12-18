@@ -10,10 +10,10 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     let user = await getCurrentUser();
     if (!user) {
-      user = createGuest();
+      user = await createGuest();
       await setSession(user.id);
     }
-    const play = startOrResume(user.id);
+    const play = await startOrResume(user.id);
     return Response.json({
       play,
       username: user.username,

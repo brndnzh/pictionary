@@ -55,7 +55,7 @@ export function validatePassword(password: string) {
   }
 }
 
-export function createGuest(): User {
+export async function createGuest(): Promise<User> {
   return mutate((db) => {
     let username = "";
     for (let attempt = 0; attempt < 30; attempt += 1) {
@@ -76,8 +76,9 @@ export function createGuest(): User {
   });
 }
 
-export function findUser(id: string) {
-  return readDb().users.find((user) => user.id === id) ?? null;
+export async function findUser(id: string) {
+  const db = await readDb();
+  return db.users.find((user) => user.id === id) ?? null;
 }
 
 export function publicUser(user: User) {

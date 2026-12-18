@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     if (!user) throw new GameError("Start the game first.", 401);
     const body = await readJson(request);
     const guess = typeof body.guess === "string" ? body.guess : "";
-    const play = submitGuess(user.id, guess);
+    const play = await submitGuess(user.id, guess);
     return Response.json({ play });
   } catch (error) {
     return jsonError(error);

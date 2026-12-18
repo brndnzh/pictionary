@@ -47,6 +47,11 @@ export type ResultView = {
   } | null;
   poolCount: number;
   rate: { id: string; username: string }[];
+  share: {
+    lines: string[];
+    drawingId: string | null;
+  };
+  streak: { played: number; correct: number };
 };
 
 export type ClientPlay = {

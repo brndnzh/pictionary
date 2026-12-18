@@ -31,6 +31,7 @@ export function Lobby({
             <figcaption>
               {yesterday.word}
               <span>{yesterday.username}</span>
+              <a className="saw-link" href={`/saw/${dayNumber - 1}`}>How others saw it</a>
             </figcaption>
           </>
         ) : (

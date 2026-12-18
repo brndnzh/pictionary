@@ -15,7 +15,11 @@ http://localhost:3000
 
 `main` is the site that would be hosted. The `dev` branch is `main` plus a Dev button for testing (new player, new day, ban). Merge `main` into `dev` to keep it current. Never merge `dev` into `main`.
 
-A new day starts at midnight Chicago time. The word comes from your queue at `/admin`. Set `ADMIN_USERNAME` to your username to own it. If the queue is empty, the day takes the next unused word from the fallback list in `src/lib/words.mjs`. Accounts and grids stay in `data/`, not in git.
+A new day starts at midnight Chicago time. The word comes from your queue at `/admin`. Set `ADMIN_USERNAME` to your username to own it. Reports and bans are at `/admin/reports`. If the queue is empty, the day takes the next unused word from the fallback list in `src/lib/words.mjs`.
+
+Without `DATABASE_URL`, accounts and grids stay in `data/`, not in git. With `DATABASE_URL`, the same save goes to Postgres. See `HOSTING.md`.
+
+After a round, the result has a share card with no word in the copied text. Streaks are on the account page. A name under a drawing links to that person’s past drawings. Finished days have a “how others saw it” page at `/saw/`.
 
 Grids are 32×32 palette indexes. A 3×32×32 RGB tensor is the same picture with the colors looked up. See `toRgbTensor` in `src/lib/palette.mjs`. We store the indexes.
 

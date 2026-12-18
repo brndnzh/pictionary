@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     const user = await getCurrentUser();
     if (!user) throw new GameError("Play first.", 401);
     const body = await readJson(request);
-    reportDrawing(user.id, String(body.drawingId ?? ""));
+    await reportDrawing(user.id, String(body.drawingId ?? ""));
     return Response.json({ ok: true });
   } catch (error) {
     return jsonError(error);

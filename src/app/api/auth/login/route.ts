@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const body = await readJson(request);
     const { key } = validateUsername(String(body.username ?? ""));
     const password = String(body.password ?? "");
-    const user = verifyLogin(key, password, verifyPassword);
+    const user = await verifyLogin(key, password, verifyPassword);
     if (!user) throw new GameError("Wrong username or password.", 401);
     await setSession(user.id);
     return Response.json({ username: user.username });

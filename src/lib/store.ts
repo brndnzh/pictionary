@@ -70,6 +70,7 @@ export type Report = {
   drawingId: string;
   userId: string;
   createdAt: string;
+  open: boolean;
 };
 
 export type Play = {
@@ -83,6 +84,7 @@ export type Play = {
   guessCorrect: boolean | null;
   guessReason: GuessReason | null;
   guessScored: boolean;
+  guessMs: number | null;
   startedAt: string;
   guessDeadline: string | null;
   drawDeadline: string | null;
@@ -212,6 +214,8 @@ function readUnlocked(): Database {
   parsed.reports ??= [];
   parsed.queue ??= [];
   for (const user of parsed.users) user.banned ??= false;
+  for (const play of parsed.plays) play.guessMs ??= null;
+  for (const report of parsed.reports) report.open ??= true;
   for (const day of parsed.days) {
     day.date ??= null;
     day.seedCells ??= null;
@@ -227,7 +231,7 @@ function readUnlocked(): Database {
   return parsed;
 }
 
-export function readDb(): Database {
+function readFileDb(): Database {
   acquireLock();
   try {
     return readUnlocked();
@@ -236,7 +240,7 @@ export function readDb(): Database {
   }
 }
 
-export function mutate<T>(fn: (db: Database) => T): T {
+function mutateFile<T>(fn: (db: Database) => T): T {
   acquireLock();
   try {
     const db = readUnlocked();
@@ -248,6 +252,18 @@ export function mutate<T>(fn: (db: Database) => T): T {
   }
 }
 
+export async function readDb(): Promise<Database> {
+  if (!process.env.DATABASE_URL) return readFileDb();
+  const { readDbPg } = await import("./pg");
+  return readDbPg(emptyDatabase);
+}
+
+export async function mutate<T>(fn: (db: Database) => T): Promise<T> {
+  if (!process.env.DATABASE_URL) return mutateFile(fn);
+  const { mutatePg } = await import("./pg");
+  return mutatePg(emptyDatabase, fn);
+}
+
 export function drawingFile(id: string) {
   return path.join(DRAWING_DIR, `${id}.png`);
 }
@@ -257,8 +273,14 @@ export function strokesFile(id: string) {
 }
 
 export function writeDrawingFile(id: string, png: Buffer) {
-  ensureDirs();
-  fs.writeFileSync(drawingFile(id), png);
+  try {
+    ensureDirs();
+    fs.writeFileSync(drawingFile(id), png);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "EROFS" || code === "EPERM" || code === "EACCES") return;
+    throw error;
+  }
 }
 
 export function writeStrokesFile(id: string, strokes: Stroke[]) {

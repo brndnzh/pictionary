@@ -4,16 +4,14 @@ What's parked. The ladder, the lower-bound winner, speed, Good/Bad ratings, pixe
 
 ## Next, in order
 
-1. **Move the save file to Postgres.** `src/lib/store.ts` is the only file that touches `data/db.json`. Swap it for a database layer and every page above it stays the same. This is the one change that has to happen before hosting.
-2. **Run the image checker as its own service.** It's already a separate process (`scripts/review-server.mjs`). Give it an HTTP endpoint and a `REVIEW_URL`, and stop spawning it from the website.
-3. **A ban and report screen for the editor.** Reports are saved now, but only the `dev` branch can act on them.
-4. **Email for password reset.** Resend or Postmark. Until then a forgotten password is a lost account.
-5. **Rate limits on start, guess, rate, and report.** By IP and by account. One line each with Upstash or the database.
+1. **Run the image checker as its own service.** It's already a separate process (`scripts/review-server.mjs`). Give it an HTTP endpoint and a `REVIEW_URL`, and stop spawning it from the website. Until that exists, a hosted site saves drawings but does not deal them out.
+2. **Email for password reset.** Resend or Postmark. Until then a forgotten password is a lost account.
+3. **Rate limits on start, guess, rate, and report.** By IP and by account. One line each with Upstash or the database.
+4. **Stop loading the whole database on every click.** The Postgres tables are real, and the pages still read them through the old save shape. That is fine while the site is small. It is the next change once a day has a lot of players.
 
 ## Game
 
-- **Share card.** Wordle's squares are the reason it spread. Something like "pictionary.io No. 14 · got it in 6s · my drawing #3 of 41" with no spoilers.
-- **Streaks.** Days in a row played. It's the main reason people come back to dailies, and it's the reason to register.
+Share cards, streaks, the reports screen, artist pages, and “how others saw it” are in.
 - **Word difficulty.** The queue could show yesterday's hit rate per word, so you learn what's too easy before picking the next one.
 - Sound. A pencil scratch and a timer tick, off by default.
 - Mobile pass. The grid takes a finger, but the tools and the 30 second window need a phone layout.

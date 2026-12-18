@@ -22,7 +22,7 @@ export default async function AccountPage() {
       </main>
     );
   }
-  const account = getAccount(user.id);
+  const account = await getAccount(user.id);
   return (
     <main className="sheet">
       <p className="kicker">{account?.isGuest ? "Guest" : "Account"}</p>
@@ -32,9 +32,21 @@ export default async function AccountPage() {
           <Link href="/register">Claim a username</Link>
         </p>
       ) : null}
+      {account ? (
+        <p className="stat-row">
+          <span title="Days in a row played">{account.streak.played}</span>
+          <span title="Days in a row guessed right">{account.streak.correct}</span>
+        </p>
+      ) : null}
       {account?.queueLink ? (
         <p>
           <Link href="/admin">Queue</Link>
+          {account.editor ? (
+            <>
+              {" · "}
+              <Link href="/admin/reports">Reports</Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       <AccountActions />

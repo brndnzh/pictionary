@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { ArtistLink } from "@/components/ArtistLink";
 import { DrawingBoard, type DrawingBoardHandle } from "@/components/DrawingBoard";
 import type { ClientPlay } from "@/lib/types";
 
@@ -172,7 +173,11 @@ export function Game() {
       {play.phase === "guess" && play.shownDrawingId ? (
         <section className="guess-layout">
           <img src={`/api/drawings/${play.shownDrawingId}`} alt="" className="prompt-drawing" />
-          {play.shownBy ? <p className="byline">{play.shownBy}</p> : null}
+          {play.shownBy ? (
+            <p className="byline">
+              <ArtistLink username={play.shownBy} />
+            </p>
+          ) : null}
           <button
             type="button"
             className="text-button"
@@ -262,6 +267,7 @@ export function Game() {
 function Result({ play, word }: { play: ClientPlay; word: string }) {
   const result = play.result!;
   const [left, setLeft] = useState(result.rate);
+  const [copied, setCopied] = useState(false);
   return (
     <section className="result">
       <p className="kicker">{play.isFirst ? "First" : result.correct ? "Yes" : "No"}</p>
@@ -277,7 +283,7 @@ function Result({ play, word }: { play: ClientPlay; word: string }) {
             <>
               <img src={`/api/drawings/${result.best.id}`} alt="" />
               <p>
-                {result.best.username}
+                <ArtistLink username={result.best.username} />
                 <span> · {recognition(result.best.correctCount, result.best.shownCount)}</span>
               </p>
             </>
@@ -302,7 +308,9 @@ function Result({ play, word }: { play: ClientPlay; word: string }) {
           {left.map((item) => (
             <figure key={item.id}>
               <img src={`/api/drawings/${item.id}`} alt="" />
-              <figcaption>{item.username}</figcaption>
+              <figcaption>
+                <ArtistLink username={item.username} />
+              </figcaption>
               <div className="row-actions">
                 <button type="button" className="tool" onClick={() => void vote(item.id, true, setLeft)}>
                   Good
@@ -315,6 +323,43 @@ function Result({ play, word }: { play: ClientPlay; word: string }) {
           ))}
         </div>
       ) : null}
+      <aside className="share-card">
+        {result.share.drawingId ? <img src={`/api/drawings/${result.share.drawingId}`} alt="" /> : <span />}
+        <div>
+          {result.share.lines.map((line, index) => (
+            <p key={index}>{line}</p>
+          ))}
+          <p className="stat-row">
+            <span title="Days in a row played">{result.streak.played}</span>
+            <span title="Days in a row guessed right">{result.streak.correct}</span>
+          </p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              const text = result.share.lines.join("\n");
+              const done = () => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1500);
+              };
+              void navigator.clipboard.writeText(text).then(done).catch(() => {
+                const area = document.createElement("textarea");
+                area.value = text;
+                area.setAttribute("readonly", "");
+                area.style.position = "fixed";
+                area.style.left = "-9999px";
+                document.body.appendChild(area);
+                area.select();
+                document.execCommand("copy");
+                area.remove();
+                done();
+              });
+            }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+      </aside>
       <div className="row-actions">
         <a className="button" href="/board">
           Board

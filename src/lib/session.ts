@@ -7,7 +7,7 @@ const MAX_AGE = 60 * 60 * 24 * 60;
 
 export async function setSession(userId: string) {
   const token = newToken();
-  mutate((db) => {
+  await mutate((db) => {
     db.sessions.push({
       id: crypto.randomUUID(),
       userId,
@@ -35,7 +35,7 @@ export async function clearSession() {
   const token = jar.get(COOKIE)?.value;
   if (token) {
     const hash = tokenHash(token);
-    mutate((db) => {
+    await mutate((db) => {
       db.sessions = db.sessions.filter((session) => session.tokenHash !== hash);
     });
   }
@@ -47,13 +47,13 @@ export async function getCurrentUser(): Promise<User | null> {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
   const hash = tokenHash(token);
-  const db = readDb();
+  const db = await readDb();
   const session = db.sessions.find((item) => item.tokenHash === hash);
   if (!session) return null;
   return db.users.find((user) => user.id === session.userId) ?? null;
 }
 
-export function userById(id: string) {
+export async function userById(id: string) {
   return findUser(id);
 }
 

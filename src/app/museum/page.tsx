@@ -1,9 +1,10 @@
+import { ArtistLink } from "@/components/ArtistLink";
 import { getMuseum } from "@/lib/game";
 
 export const dynamic = "force-dynamic";
 
-export default function MuseumPage() {
-  const winners = getMuseum();
+export default async function MuseumPage() {
+  const winners = await getMuseum();
   return (
     <main className="museum">
       <a className="hall-back" href="/">
@@ -16,11 +17,11 @@ export default function MuseumPage() {
           <figure key={winner.dayNumber} className="museum-frame">
             <img src={`/api/drawings/${winner.drawingId}`} alt="" />
             <figcaption>
-              No. {winner.dayNumber}
+              <a href={`/saw/${winner.dayNumber}`}>No. {winner.dayNumber}</a>
               <br />
               {winner.word}
               <br />
-              {winner.username}
+              <ArtistLink username={winner.username} />
             </figcaption>
           </figure>
         ))}

@@ -257,6 +257,39 @@ h1 em { font-style: normal; color: var(--gold); }
 .hall .museum-frame { width: 280px; flex: 0 0 280px; }
 .hall .museum-frame img { height: 220px; object-fit: contain; }
 .hall-back { font-family: var(--display); font-size: 0.7rem; text-decoration: none; }
+.share-card {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 0.8rem;
+  align-items: center;
+  background: #120e0a;
+  color: #f3ead7;
+  border: 4px solid var(--gold);
+  padding: 0.7rem;
+  box-shadow: 6px 6px 0 #000;
+  margin: 1rem 0;
+  max-width: 420px;
+}
+.stage .share-card,
+.stage .share-card p { color: #f3ead7; }
+.share-card img { width: 96px; height: 96px; object-fit: contain; background: #f3ead7; }
+.share-card p { margin: 0.15rem 0; }
+.share-card .stat-row { margin: 0.4rem 0; }
+.hero-frame figcaption a, .museum-frame figcaption a { color: inherit; }
+.saw-link { font-size: 0.95rem; color: var(--muted); }
+.report-list { display: grid; gap: 1rem; }
+.report-row {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 0.8rem;
+  align-items: center;
+  background: #120e0a;
+  border: 3px solid var(--gold);
+  padding: 0.4rem;
+}
+.report-row img { width: 140px; background: #f3ead7; }
+.misses { list-style: none; padding: 0; margin: 0.3rem 0 0; }
+.misses li { display: flex; gap: 0.6rem; }
 
 .dev-dock { position: fixed; right: 0.7rem; bottom: 0.7rem; z-index: 40; }
 .dev-toggle { background: var(--red); color: white; border: 3px solid #1a120c; padding: 0.4rem 0.7rem; box-shadow: 3px 3px 0 #000; }

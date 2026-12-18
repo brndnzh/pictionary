@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  const home = getHome(user?.id ?? null);
+  const home = await getHome(user?.id ?? null);
   return (
     <Lobby
       dayNumber={home.dayNumber}

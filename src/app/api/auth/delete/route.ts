@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const user = await getCurrentUser();
     if (!user) throw new GameError("You're not signed in.", 401);
-    deleteUser(user.id);
+    await deleteUser(user.id);
     await clearSession();
     return Response.json({ ok: true });
   } catch (error) {

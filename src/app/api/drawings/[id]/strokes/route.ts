@@ -10,7 +10,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const { id } = await context.params;
   if (!UUID.test(id)) return Response.json({ error: "Not found." }, { status: 404 });
   const user = await getCurrentUser();
-  const strokes = strokesFor(user?.id ?? null, id, devToolsAllowed(request));
+  const strokes = await strokesFor(user?.id ?? null, id, devToolsAllowed(request));
   if (!strokes) return Response.json({ error: "Not found." }, { status: 404 });
   return Response.json(strokes);
 }

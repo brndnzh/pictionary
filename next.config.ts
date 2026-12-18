@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
     "@tensorflow/tfjs",
     "@tensorflow/tfjs-backend-cpu",
     "pngjs",
+    "pg",
   ],
 };
 

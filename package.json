@@ -5,13 +5,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test src/lib/fairplay.test.mjs"
+    "test": "node --test src/lib/fairplay.test.mjs src/lib/streaks.test.mjs",
+    "import-db": "node --experimental-strip-types scripts/import-json.mjs"
   },
   "dependencies": {
     "@tensorflow/tfjs": "latest",
     "@tensorflow/tfjs-backend-cpu": "latest",
     "next": "latest",
     "nsfwjs": "latest",
+    "pg": "^8.23.1",
     "pngjs": "latest",
     "react": "latest",
     "react-dom": "latest",
@@ -19,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "latest",
+    "@types/pg": "^8.23.1",
     "@types/pngjs": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",

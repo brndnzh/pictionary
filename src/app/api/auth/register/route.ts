@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     const password = String(body.password ?? "");
     validatePassword(password);
     if (password !== String(body.confirm ?? "")) throw new GameError("Those passwords don't match.");
-    const user = registerOrClaim(current?.id ?? null, display, hashPassword(password), display, key);
+    const user = await registerOrClaim(current?.id ?? null, display, hashPassword(password), display, key);
     await setSession(user.id);
     return Response.json({ username: user.username });
   } catch (error) {
