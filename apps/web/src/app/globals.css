@@ -259,6 +259,21 @@ h1 em { font-style: normal; color: var(--gold); }
 .misses { list-style: none; padding: 0; margin: 0.3rem 0 0; }
 .misses li { display: flex; gap: 0.6rem; }
 
+.dev-dock { position: fixed; right: 0.7rem; bottom: 0.7rem; z-index: 40; }
+.dev-toggle { background: var(--red); color: white; border: 3px solid #1a120c; padding: 0.4rem 0.7rem; box-shadow: 3px 3px 0 #000; }
+.dev-panel {
+  position: absolute;
+  right: 0;
+  bottom: 2.6rem;
+  width: min(18rem, calc(100vw - 1rem));
+  max-height: 70vh;
+  overflow: auto;
+  background: #120e0a;
+  border: 3px solid var(--gold);
+  padding: 0.7rem;
+}
+.dev-list { list-style: none; padding: 0; display: grid; gap: 0.35rem; }
+
 @media (max-width: 800px) {
   .lobby { grid-template-columns: 1fr; }
   .hall-door { writing-mode: horizontal-tb; transform: none; }
