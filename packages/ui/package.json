@@ -1,0 +1,15 @@
+{
+  "name": "@pictionary/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./DrawingBoard": "./src/DrawingBoard.tsx",
+    "./board.css": "./src/board.css"
+  },
+  "dependencies": {
+    "@pictionary/core": "*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  }
+}

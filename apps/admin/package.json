@@ -1,0 +1,14 @@
+{
+  "name": "@pictionary/admin",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 4100"
+  },
+  "dependencies": {
+    "@pictionary/core": "*",
+    "@pictionary/ui": "*",
+    "next": "^16.5.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

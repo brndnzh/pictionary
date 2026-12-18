@@ -1,0 +1,42 @@
+/* The pixel drawing board. Apps can theme it with --board-ink and --board-accent. */
+.studio {
+  --board-ink: #1a120c;
+  --board-accent: #e2c27a;
+  width: min(100%, 512px);
+}
+.pixel-board {
+  width: min(100%, 360px);
+  height: auto;
+  display: block;
+  background: #f3ead7;
+  image-rendering: pixelated;
+  border: 4px solid var(--board-ink);
+  box-shadow: 6px 6px 0 #000;
+  touch-action: none;
+}
+.studio .pixel-board { width: 100%; }
+.pixel-board.tool-pencil { cursor: url("./cursors/pencil.svg") 4 28, crosshair; }
+.pixel-board.tool-pen { cursor: url("./cursors/pen.svg") 5 28, crosshair; }
+.pixel-board.tool-brush { cursor: url("./cursors/brush.svg") 4 28, crosshair; }
+.pixel-board.tool-eraser { cursor: url("./cursors/eraser.svg") 15 13, crosshair; }
+
+.studio .tools { margin-top: 0.6rem; display: grid; gap: 0.45rem; }
+.studio .tool-row, .studio .swatches { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.studio .tool {
+  font: inherit;
+  cursor: pointer;
+  border: 3px solid var(--board-ink);
+  background: var(--board-accent);
+  color: var(--board-ink);
+  padding: 0.55rem 0.8rem;
+  box-shadow: 4px 4px 0 #000;
+}
+.studio .tool.on { background: var(--board-ink); color: var(--board-accent); }
+.studio .tool:disabled { opacity: 0.45; cursor: default; }
+.nib { display: inline-block; background: currentColor; margin-right: 0.35rem; vertical-align: -2px; }
+.nib-pencil { width: 2px; height: 11px; }
+.nib-pen { width: 5px; height: 12px; }
+.nib-brush { width: 14px; height: 14px; border-radius: 50%; vertical-align: -3px; }
+.nib-eraser { width: 12px; height: 8px; background: #f3ead7; box-shadow: inset 0 0 0 2px currentColor; }
+.swatch { width: 1.6rem; height: 1.6rem; border: 3px solid var(--board-ink); padding: 0; cursor: pointer; }
+.swatch.on { outline: 3px solid var(--board-accent); }
