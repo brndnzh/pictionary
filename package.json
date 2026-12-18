@@ -1,30 +1,26 @@
 {
-  "name": "inkday",
+  "name": "pictionary",
   "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "test": "node --test src/lib/fairplay.test.mjs src/lib/streaks.test.mjs",
-    "import-db": "node --experimental-strip-types scripts/import-json.mjs"
-  },
-  "dependencies": {
-    "@tensorflow/tfjs": "latest",
-    "@tensorflow/tfjs-backend-cpu": "latest",
-    "next": "latest",
-    "nsfwjs": "latest",
-    "pg": "^8.23.1",
-    "pngjs": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "tesseract.js": "latest"
+    "dev": "npm run dev -w @pictionary/web",
+    "admin": "npm run dev -w @pictionary/admin",
+    "build": "npm run build -w @pictionary/web",
+    "review": "node services/review/server.mjs",
+    "test": "node --test \"packages/core/test/*.test.mjs\"",
+    "typecheck": "tsc -p apps/web --noEmit && tsc -p apps/admin --noEmit",
+    "import-db": "tsx scripts/import-json.ts",
+    "simulate": "node scripts/simulate-pool.mjs"
   },
   "devDependencies": {
-    "@types/node": "latest",
-    "@types/pg": "^8.23.1",
-    "@types/pngjs": "latest",
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "typescript": "latest"
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2"
   }
 }

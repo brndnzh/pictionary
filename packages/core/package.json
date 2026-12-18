@@ -1,0 +1,25 @@
+{
+  "name": "@pictionary/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./accounts": "./src/accounts.ts",
+    "./calendar": "./src/calendar.ts",
+    "./editor": "./src/editor.ts",
+    "./errors": "./src/errors.ts",
+    "./play": "./src/play.ts",
+    "./store": "./src/store/index.ts",
+    "./store/postgres": "./src/store/postgres.ts",
+    "./types": "./src/types.ts",
+    "./views": "./src/views.ts",
+    "./rules/*": "./src/rules/*.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "@types/pngjs": "^6.0.5"
+  }
+}
