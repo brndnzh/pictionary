@@ -4,7 +4,7 @@ Only `apps/web` goes on the internet. The editor (`apps/admin`) stays on your co
 
 `DATABASE_URL` switches storage from `data/db.json` to Postgres. Every page calls the same save functions either way.
 
-Do these in order. The drawing checker (`services/review`) still only runs on the computer that starts the site. On Vercel it can't start, so player drawings are saved and then held out of the pile until the checker is its own service (step 6).
+Do these in order. Step 6 puts the drawing checker on Fly.io. Without it, the hosted site holds every player drawing out of the pile.
 
 ## 1. Neon (the database)
 
@@ -58,11 +58,9 @@ Run `npm run admin` and open http://127.0.0.1:4100. The top bar turns red and sh
 
 Delete or rename that file to go back to the local save. The public site never needs to know the editor exists. There's no editor account and no editor URL on the site.
 
-## 6. What still does not work on the host
+## 6. The drawing checker (Fly.io)
 
-`services/review` listens only on the machine that runs the site, and Vercel can't run it. A player drawing is still saved and still shows in that player's gallery, but it isn't dealt to other players. Queued house pictures don't go through the checker, so every day still opens with one.
-
-The next build gives the checker a web address (`REVIEW_URL`) and runs `services/review` on a small always-on machine. Fly.io is the one that fits. Create the Fly account when that build is ready, not before. Until then, don't send the public to the site if you want their drawings to be playable. You can release held drawings by hand on the admin Reports page.
+Vercel can't run `services/review`. Without it, player drawings are saved but held out of the pile, so other players never see them. Run the checker on Fly.io and give the site `REVIEW_URL` and `REVIEW_TOKEN`. The step-by-step is in the README under **Hosting the checker on Fly.io**. Do it before you send anyone to the site.
 
 ## Later accounts, not for this setup
 

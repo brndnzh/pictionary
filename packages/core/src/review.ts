@@ -70,8 +70,27 @@ function ensureServer() {
   return starting;
 }
 
-/** Asks the review service whether a drawing may join the pool. One JSON line each way. */
+async function reviewRemote(url: string, cells: number[], word: string): Promise<ReviewResult> {
+  const response = await fetch(new URL("/review", url), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.REVIEW_TOKEN ?? ""}`,
+    },
+    body: JSON.stringify({ cells, word }),
+    signal: AbortSignal.timeout(110_000),
+  });
+  if (!response.ok) throw new Error(`The review service answered ${response.status}.`);
+  return (await response.json()) as ReviewResult;
+}
+
+/**
+ * Asks the review service whether a drawing may join the pool.
+ * With REVIEW_URL set it calls the hosted service. Otherwise it runs one on this machine.
+ */
 export async function reviewCells(cells: number[], word: string): Promise<ReviewResult> {
+  const remote = process.env.REVIEW_URL;
+  if (remote) return reviewRemote(remote, cells, word);
   await ensureServer();
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
