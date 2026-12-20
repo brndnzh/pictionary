@@ -74,6 +74,41 @@ On submit, the grid goes to `services/review`, which renders it and checks for:
 
 Nothing is sent to an AI API. The player is not told the result. The drawing still shows up in their own gallery. If a check fails, or the checker can't run, that drawing is never dealt out. Held drawings show up on the admin Reports page with the reason and can be released.
 
+## Hosting the checker on Fly.io
+
+On your computer, the site starts the checker by itself. Vercel can't run it, and without it every player drawing is held out of the pile, so nobody else ever sees it. The checker has to live somewhere that's always on. Fly.io runs it as a small server, and the site calls it over HTTPS. Do this after the site is on Vercel (`docs/HOSTING.md` steps 1–4).
+
+1. **Install the Fly CLI.** In PowerShell: `iwr https://fly.io/install.ps1 -useb | iex`. Close and reopen the terminal so `fly` is on the PATH.
+2. **Sign up and log in.** Run `fly auth signup` (or `fly auth login`). Fly asks for a card even though this machine is small. Expect a few dollars a month for one always-on machine with 1 GB of memory.
+3. **Create the app.** From `Projects/pictionary`, run `fly apps create pictionary-review`. If the name is taken, pick another and change `app = "…"` in `services/review/fly.toml` to match.
+4. **Make a shared secret.** It's how the checker knows a request came from your site:
+
+   ```powershell
+   $token = -join ((1..48) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+   $token
+   fly secrets set REVIEW_TOKEN=$token --config services/review/fly.toml
+   ```
+
+   Keep `$token` for step 7. Treat it like a password.
+5. **Deploy.** From the repo root (not from `services/review`):
+
+   ```powershell
+   fly deploy --config services/review/fly.toml --dockerfile services/review/Dockerfile
+   ```
+
+   The first build takes a few minutes. Fly builds the image on its servers, so you don't need Docker.
+6. **Check it's up.** Open `https://pictionary-review.fly.dev/health` (with your app name). It should say `{"ok":true}`. If not, `fly logs --config services/review/fly.toml` shows why.
+7. **Point the site at it.** In Vercel → the project → Settings → Environment Variables, add these for Production:
+   - `REVIEW_URL` = `https://pictionary-review.fly.dev`
+   - `REVIEW_TOKEN` = the same token from step 4
+
+   Then redeploy (Deployments → the latest → Redeploy). Env changes only apply to new deployments.
+8. **Test it.** Play a round on the live site as one account, then as another in a private window. The second player should be shown the first player's drawing. If the drawing was held, the admin Reports page (pointed at the live database) shows the reason. "Review didn't run" means the site couldn't reach Fly or the token doesn't match.
+
+Drawings held before step 7 stay held. Release the ones you want by hand on the admin Reports page.
+
+To update the checker later, run the step 5 command again. Website deploys don't touch it.
+
 ## Accounts
 
 Guests are fine. Register to put a username on your drawings. Registering while you're a guest renames that guest, so the drawings keep the credit. Passwords are hashed with scrypt. Sessions are httpOnly cookies. Delete account anonymizes drawings to "Anonymous" and drops the login. There is no email reset, because there's no mail server.

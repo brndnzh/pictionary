@@ -3,9 +3,13 @@
  * OCR: tesseract.js. Explicit-image check: NSFWJS on the TensorFlow.js CPU backend.
  * Both run in this side process so the web app doesn't have to bundle them.
  *
- * Protocol: one JSON line in, { id, cells, word }, and one JSON line out, { id, ok, reasons, debug }.
+ * Locally: TCP on 127.0.0.1:39221, one JSON line in, { id, cells, word }, one JSON line out,
+ * { id, ok, reasons, debug }. The site starts this process itself.
+ * Hosted: set REVIEW_HTTP_PORT and REVIEW_TOKEN to serve POST /review instead.
  */
+import crypto from "crypto";
 import fs from "fs";
+import http from "http";
 import net from "net";
 import path from "path";
 import { PNG } from "pngjs";
@@ -214,29 +218,69 @@ const server = net.createServer((socket) => {
         socket.write(`${JSON.stringify({ ok: false, reasons: ["Bad review request."], debug: {} })}\n`);
         continue;
       }
-      enqueue(() => review(request))
-        .then((result) => {
-          socket.write(`${JSON.stringify({ id: request.id, ...result })}\n`);
-        })
-        .catch((error) => {
-          socket.write(
-            `${JSON.stringify({
-              id: request.id,
-              ok: false,
-              reasons: ["The automatic review couldn't run, so this drawing stayed out of the pool."],
-              debug: { error: error instanceof Error ? error.message : String(error) },
-            })}\n`,
-          );
-        });
+      safeReview(request).then((result) => {
+        socket.write(`${JSON.stringify({ id: request.id, ...result })}\n`);
+      });
     }
   });
 });
 
-server.on("error", (error) => {
-  console.error(error.message);
-  process.exit(1);
-});
+function safeReview(request) {
+  return enqueue(() => review(request)).catch((error) => ({
+    ok: false,
+    reasons: ["The automatic review couldn't run, so this drawing stayed out of the pool."],
+    debug: { error: error instanceof Error ? error.message : String(error) },
+  }));
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`listening on ${HOST}:${PORT}`);
-});
+function tokenMatches(header, token) {
+  const given = Buffer.from(header ?? "");
+  const wanted = Buffer.from(`Bearer ${token}`);
+  return given.length === wanted.length && crypto.timingSafeEqual(given, wanted);
+}
+
+/** Hosted mode: POST /review with { cells, word } and the shared bearer token. */
+function startHttp(port, token) {
+  const web = http.createServer((request, response) => {
+    const send = (status, body) => {
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    if (request.method === "GET" && request.url === "/health") return send(200, { ok: true });
+    if (request.method !== "POST" || request.url !== "/review") return send(404, { error: "Not found." });
+    if (!tokenMatches(request.headers.authorization, token)) return send(401, { error: "Bad token." });
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 64_000) request.destroy();
+    });
+    request.on("end", () => {
+      let parsed;
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        return send(400, { error: "Bad review request." });
+      }
+      safeReview(parsed).then((result) => send(200, result));
+    });
+  });
+  web.listen(port, "0.0.0.0", () => console.log(`listening on http://0.0.0.0:${port}`));
+}
+
+const httpPort = Number(process.env.REVIEW_HTTP_PORT);
+if (httpPort) {
+  const token = process.env.REVIEW_TOKEN;
+  if (!token || token.length < 24) {
+    console.error("Set REVIEW_TOKEN (24+ characters) before serving reviews over HTTP.");
+    process.exit(1);
+  }
+  startHttp(httpPort, token);
+} else {
+  server.on("error", (error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+  server.listen(PORT, HOST, () => {
+    console.log(`listening on ${HOST}:${PORT}`);
+  });
+}

@@ -4,10 +4,9 @@ What's parked. The ladder, the lower-bound winner, speed, Good/Bad ratings, pixe
 
 ## Next, in order
 
-1. **Run the image checker as its own service.** It's already a separate package (`services/review`) that takes grid cells. Give it an HTTP endpoint and a `REVIEW_URL`, and stop spawning it from the website. Until that exists, a hosted site saves drawings but does not deal them out.
-2. **Email for password reset.** Resend or Postmark. Until then a forgotten password is a lost account.
-3. **Rate limits on start, guess, rate, and report.** By IP and by account. One line each with Upstash or the database.
-4. **Stop loading the whole database on every click.** The Postgres tables are real, and the pages still read them through the old save shape. That is fine while the site is small. It is the next change once a day has a lot of players.
+1. **Email for password reset.** Resend or Postmark. Until then a forgotten password is a lost account.
+2. **Rate limits on start, guess, rate, and report.** By IP and by account. One line each with Upstash or the database.
+3. **Stop loading the whole database on every click.** The Postgres tables are real, and the pages still read them through the old save shape. That is fine while the site is small. It is the next change once a day has a lot of players.
 
 ## Game
 

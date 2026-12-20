@@ -1,0 +1,24 @@
+# The drawing checker on Fly.io. Deploy from the repo root:
+#   fly deploy --config services/review/fly.toml --dockerfile services/review/Dockerfile
+app = "pictionary-review"
+primary_region = "ord"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Loading the models takes a while, so keep one machine warm instead of waking it per drawing.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1
